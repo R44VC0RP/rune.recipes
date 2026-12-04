@@ -5,17 +5,26 @@ screenshot beside the page as shots/<slug>.<ext>.
 
 usage: catalog.py REPO_ROOT OUT_JSON SHOTS_DIR
 
+An app gets a Download button when the release feed has a stable release of it with a DMG
+(https://rune.recipes/release/<slug>/desktop/stable.json, written by release/publish.sh), or when
+its entry carries an explicit `download` URL. The feed is read over the network: a failure other
+than "no such release" stops the build, so a deploy never silently loses its buttons.
+SITE_OFFLINE=1 skips the lookup.
+
 An app's screenshot is its catalog entry's `screenshot` (a path in the app's folder) when it has
 one, else the first local image its README shows, else the first image in its shots/, docs/images/
 or docs/ folder. An app with none shows none.
 """
 
 import json
+import os
 import re
 import shutil
 import struct
 import sys
 import tomllib
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 SITE = {
@@ -36,6 +45,31 @@ SHOT_DIRS = ("shots", "docs/images", "docs")
 
 def fail(message):
     sys.exit(f"catalog: {message}")
+
+
+FEED = "https://rune.recipes/release"
+DMG = "macos-arm64-dmg"
+
+
+def published(slug):
+    """The stable DMG's latest link and version when the feed has one, else None."""
+    if os.environ.get("SITE_OFFLINE") == "1":
+        return None
+    url = f"{FEED}/{slug}/desktop/stable.json"
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "rune.recipes-site-build"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            manifest = json.load(response)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        fail(f"{url}: HTTP {error.code}")
+    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        fail(f"{url}: {error} (SITE_OFFLINE=1 builds without Download buttons)")
+    release = manifest.get("release", {})
+    if DMG not in release.get("targets", {}):
+        return None
+    return f"{FEED}/{slug}/desktop/stable/{DMG}", release.get("version")
 
 
 def size(path):
@@ -117,6 +151,10 @@ def main():
         download = entry.get("download")
         if download is not None and not str(download).startswith("https://"):
             fail(f"{file.name}: download isn't an https URL")
+        if download is None:
+            found = published(slug)
+            if found:
+                download = found[0]
         app = {
             "name": entry["name"],
             "slug": slug,
@@ -142,7 +180,7 @@ def main():
     catalog = {"site": {**SITE, "intro": INTRO}, "apps": apps}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"catalog: {len(apps)} apps, {sum(1 for a in apps if a['shot'])} with a screenshot")
+    print(f"catalog: {len(apps)} apps, {sum(1 for a in apps if a['shot'])} with a screenshot, {sum(1 for a in apps if a['download'])} with a download")
 
 
 main()

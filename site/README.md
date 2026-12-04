@@ -32,7 +32,9 @@ The build needs python3 3.11 or newer, Rust with the `wasm32-unknown-unknown` ta
 and `page.py` writes the HTML from it, so adding an app is a matter of adding its TOML. An app's
 screenshot comes from its entry's optional `screenshot` path. Without one, the build uses the
 first local image in the app's README, then the first image in its `shots/`, `docs/images/` or
-`docs/` folder. A `download` URL in an entry adds a Download button.
+`docs/` folder. An app gets a Download button when the release feed has a stable DMG for it
+(`release/publish.sh` writes the feed; the build reads it over the network, and `SITE_OFFLINE=1`
+skips that), or when its entry has an explicit `download` URL.
 
 ## Look at it natively
 
