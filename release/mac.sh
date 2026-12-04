@@ -98,7 +98,8 @@ plist="$app/Contents/Info.plist"
 [[ $(plutil -extract CFBundleShortVersionString raw -o - "$plist") == "$version" ]] ||
   die "$app_file CFBundleShortVersionString does not match $version"
 executable=$(plutil -extract CFBundleExecutable raw -o - "$plist") || die "$app_file has no executable"
-lipo -verify_arch arm64 "$app/Contents/MacOS/$executable" || die "$app_file executable is not arm64"
+# Input first: the lipo on GitHub's macos-15 runners rejects the options-first order.
+lipo "$app/Contents/MacOS/$executable" -verify_arch arm64 || die "$app_file executable is not arm64"
 
 sign_code() {
   codesign --force --sign "$identity" --timestamp --options runtime "$@" ||
