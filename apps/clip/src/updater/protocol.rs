@@ -1,5 +1,5 @@
-//! The client rules of the Anomaly release protocol (`anomalyco/release`,
-//! `docs/protocol.md`, schema 1) as pure functions: lenient manifest parsing
+//! The client rules of the release protocol rune.recipes serves (schema 1, first defined by
+//! Anomaly's release service) as pure functions: lenient manifest parsing
 //! and the update decision. Versions are never compared: the channel's
 //! current release is the build to run. Copied from Hex (src/updater/protocol.rs), whose
 //! tests check it against the service's shared test vectors.

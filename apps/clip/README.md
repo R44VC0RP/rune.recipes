@@ -15,7 +15,7 @@ video (or ⇧⏎ for a GIF), ready to paste.
 
 ## Install
 
-1. Download **[Clip.dmg](https://github.com/anomalyco/clip/releases/latest/download/Clip.dmg)**
+1. Download **[Clip.dmg](https://rune.recipes/release/clip/desktop/stable/macos-arm64-dmg)**
    (macOS 15 or later, Apple silicon).
 2. Open it and drag **Clip** into **Applications**.
 3. Open Clip from Applications and follow its setup: it asks for Screen
@@ -25,8 +25,8 @@ Clip updates itself: when a new version is ready, choose **Restart to Update**
 in its menu bar menu, or just quit. Install it in Applications (not run from
 Downloads or the disk image) so it can replace itself.
 
-Dev builds, which update to every new dev build, are the
-[prereleases](https://github.com/anomalyco/clip/releases).
+Dev builds, which update to every new dev build, are on the
+[dev channel](https://rune.recipes/release/clip/desktop/dev/macos-arm64-dmg).
 
 ## Build
 

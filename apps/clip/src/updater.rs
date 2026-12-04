@@ -1,6 +1,6 @@
-//! Updates from the Anomaly release service (`anomalyco/release`), as Hex's updater does
-//! them, for macOS alone. A build from the Release workflow knows its channel (stable or
-//! dev, `CLIP_BUILD_CHANNEL`) and polls `anoma.ly/release/clip/desktop/<channel>.json`: 10 s
+//! Updates from rune.recipes, which serves the release protocol in `updater/protocol.rs`,
+//! for macOS alone. A build from the Release workflow knows its channel (stable or
+//! dev, `CLIP_BUILD_CHANNEL`) and polls `rune.recipes/release/clip/desktop/<channel>.json`: 10 s
 //! after launch, then hourly (dev every 10 minutes), with its ETag. Versions are never
 //! compared: whatever release is current on the channel and isn't this build gets
 //! installed (`protocol::decide`), once this install's rollout bucket is inside the rollout.
@@ -31,7 +31,9 @@ use sha2::{Digest, Sha256};
 
 const APP: &str = "clip";
 const ARTIFACT: &str = "desktop";
-const ORIGIN: &str = "https://anoma.ly/release";
+const ORIGIN: &str = "https://rune.recipes/release";
+/// Where a person gets the current build when this install can't replace itself.
+const DOWNLOAD_PAGE: &str = "https://rune.recipes/release/clip/desktop/stable/macos-arm64-dmg";
 const TARGET: &str = "macos-arm64";
 const DOWNLOAD_TARGET: &str = "macos-arm64-dmg";
 const BUNDLE_ID: &str = "dev.vogel.clip";
@@ -209,13 +211,13 @@ fn check(shared: &Shared, cache: &mut Cache, url: &str, user_agent: &str, channe
     match protocol::decide(APP, ARTIFACT, channel, &text, &install) {
         Decision::Reject { reason } => Err(format!("the update manifest was rejected ({reason})")),
         Decision::None { .. } => Ok(Status::UpToDate),
-        Decision::Notify { version, .. } => Ok(Status::Manual { version, url: "https://anoma.ly/release/clip".into() }),
+        Decision::Notify { version, .. } => Ok(Status::Manual { version, url: DOWNLOAD_PAGE.into() }),
         Decision::Install { version, target, .. } => {
             if let Some(Status::Ready(v)) = &shared.lock().status && *v == version { return Ok(Status::Ready(version)) }
             let Some(installed) = installed_bundle().filter(|b| replaceable(b)) else {
                 let dmg = protocol::parse_manifest(&text).and_then(|m| m.release.target(DOWNLOAD_TARGET).cloned())
                     .and_then(|t| protocol::resolve_url(url, &t.url))
-                    .unwrap_or_else(|| "https://anoma.ly/release/clip".into());
+                    .unwrap_or_else(|| DOWNLOAD_PAGE.into());
                 return Ok(Status::Manual { version, url: dmg });
             };
             shared.set(Status::Downloading(version.clone()));
