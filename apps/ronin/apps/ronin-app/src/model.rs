@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use ronin_core::program::fmt_num;
 use ronin_core::{Attitude, Keyframe, Program, gimbal};
-use rune::{FileDialogOptions, Key, KeyEvent, TextEdit, Tx, Waker};
+#[cfg(not(target_arch = "wasm32"))]
+use rune::FileDialogOptions;
+use rune::{Key, KeyEvent, TextEdit, Tx, Waker};
 use rune_kit::shell::{PaneState, Reorder};
 
 use crate::engine::{Command, Engine, Event, Phase};
@@ -143,7 +145,13 @@ enum Io {
     Saved(PathBuf, Result<(), String>),
 }
 
+/// The browser's gimbal (`web_engine.rs`), as the window names it once connected.
+pub const SIMULATED: &str = "Ronin-SC (simulated)";
+
 pub struct App {
+    /// In a web page (rune.recipes), beside a simulated gimbal: the view says so, and leaves out
+    /// what a browser keeps for itself (⌘N). The `web` scene sets it, so its still matches.
+    pub browser: bool,
     pub program: Program,
     /// A stable id per keyframe, for the rows' keys while they reorder.
     pub ids: Vec<u64>,
@@ -171,6 +179,7 @@ impl App {
     pub fn init() -> App {
         let (io_tx, io_rx) = mpsc::channel();
         let mut app = App {
+            browser: false,
             program: Program::default(),
             ids: Vec::new(),
             next_id: 0,
@@ -208,6 +217,15 @@ impl App {
 
     pub fn setup(s: &mut App, waker: Waker) {
         s.waker = Some(waker);
+        // The browser's simulated gimbal starts as the `web` scene shows it: connected, at rest
+        // at its angles.
+        #[cfg(target_arch = "wasm32")]
+        if matches!(s.conn, Conn::Connected(_))
+            && let Some(at) = s.attitude
+            && let Some(e) = s.engine()
+        {
+            e.resume(at);
+        }
     }
 
     pub fn poll(s: &mut App, t: f64, tx: &mut Tx) -> bool {
@@ -469,6 +487,7 @@ impl App {
         if self.dirty { format!("{name} — edited") } else { name }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn dialog(&self, title: &str) -> FileDialogOptions {
         FileDialogOptions {
             title: title.into(),
@@ -481,6 +500,7 @@ impl App {
         .filter("Ronin program", &["json"])
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn open(&mut self, tx: &mut Tx) {
         tx.open_file(self.dialog("Open a program"), |s: &mut App, result, _tx: &mut Tx| match result {
             Ok(Some(path)) => {
@@ -499,6 +519,7 @@ impl App {
         });
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn save(&mut self, tx: &mut Tx) {
         match self.path.clone() {
             Some(path) => self.write_to(path),
@@ -506,6 +527,7 @@ impl App {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn save_as(&mut self, tx: &mut Tx) {
         tx.save_file(self.dialog("Save the program"), |s: &mut App, result, _tx: &mut Tx| match result {
             Ok(Some(path)) => s.write_to(path),
@@ -514,6 +536,7 @@ impl App {
         });
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn write_to(&mut self, path: PathBuf) {
         let program = self.program.clone();
         let out = self.io_tx.clone();
@@ -525,6 +548,44 @@ impl App {
                 w();
             }
         });
+    }
+
+    // Files in a browser: the page's file picker hands over a file's text, read off the
+    // window's turn, and Save hands the JSON over as a download (`web.rs`).
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn open(&mut self, _tx: &mut Tx) {
+        let out = self.io_tx.clone();
+        let wake = self.waker.clone();
+        crate::web::open(".json,application/json", move |name, text| {
+            let r = text.and_then(|t| Program::from_json(&t).map_err(|e| format!("{name}: {e}")));
+            let _ = out.send(Io::Opened(PathBuf::from(name), r));
+            if let Some(w) = wake {
+                w();
+            }
+        });
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn save(&mut self, _tx: &mut Tx) {
+        self.download();
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn save_as(&mut self, _tx: &mut Tx) {
+        self.download();
+    }
+
+    /// Save, as `Program::save` checks it, named as the file the window has open.
+    #[cfg(target_arch = "wasm32")]
+    fn download(&mut self) {
+        let name = self.path.as_deref().and_then(Path::file_name).map_or("program.json".into(), |n| n.to_string_lossy().into_owned());
+        let r = self
+            .program
+            .validate()
+            .map_err(|e| e.to_string())
+            .and_then(|()| crate::web::download(&name, "application/json", self.program.to_json().as_bytes()));
+        self.finish_io(Io::Saved(PathBuf::from(name), r));
     }
 
     fn finish_io(&mut self, io: Io) {
@@ -610,4 +671,29 @@ pub fn scene_error(s: &mut App) {
     );
     s.load_edits();
     s.edits.duration = TextEdit::new("40");
+}
+
+/// rune.recipes: the app in a browser (`web.rs` starts from it) and its still. A take of a desk
+/// set-up, ready to play on the simulated gimbal, parked at its first keyframe, with the tilt-up
+/// reveal selected.
+pub fn scene_web(s: &mut App) {
+    s.browser = true;
+    s.program = Program {
+        version: 1,
+        name: Some("Desk reveal, wide".into()),
+        keyframes: vec![
+            Keyframe { pan: Some(0.0), tilt: Some(-8.0), roll: Some(0.0), duration: 2.0, hold: 1.0 },
+            Keyframe { pan: Some(-35.0), tilt: Some(-15.0), roll: None, duration: 6.0, hold: 0.5 },
+            Keyframe { pan: Some(-35.0), tilt: Some(4.5), roll: None, duration: 4.0, hold: 1.5 },
+            Keyframe { pan: Some(20.0), tilt: Some(2.0), roll: None, duration: 8.0, hold: 0.5 },
+            Keyframe { pan: Some(62.5), tilt: Some(-6.0), roll: Some(-2.0), duration: 7.0, hold: 2.0 },
+            Keyframe { pan: Some(0.0), tilt: Some(0.0), roll: Some(0.0), duration: 5.0, hold: 0.0 },
+        ],
+    };
+    s.path = Some(PathBuf::from("desk-reveal.json"));
+    s.reset_ids();
+    s.conn = Conn::Connected(SIMULATED.into());
+    s.attitude = Some(Attitude { pan: 0.0, tilt: -8.0, roll: 0.0 });
+    s.selected = 2;
+    s.load_edits();
 }

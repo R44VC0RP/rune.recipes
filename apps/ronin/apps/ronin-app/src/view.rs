@@ -102,13 +102,12 @@ fn keyframe_row(s: &App, i: usize, k: &Kit) -> El {
 }
 
 fn sidebar(s: &App, k: &Kit) -> El {
-    let add = SidebarRow::new("Add keyframe")
-        .icon(&PLUS)
-        .detail("⌘N")
-        .height(32.0)
-        .on_select(|s: &mut App, _| s.add_keyframe())
-        .build(k)
-        .key("add");
+    let mut add = SidebarRow::new("Add keyframe").icon(&PLUS);
+    // A browser keeps ⌘N (a new window) for itself.
+    if !s.browser {
+        add = add.detail("⌘N");
+    }
+    let add = add.height(32.0).on_select(|s: &mut App, _| s.add_keyframe()).build(k).key("add");
     let sb = Sidebar::new().label("Keyframes").inset(0.0).header_gap(4.0).header_padding(0.0, 12.0).row_gap(4.0).header(add);
     (0..s.program.keyframes.len()).fold(sb, |sb, i| sb.child(keyframe_row(s, i, k))).build(k)
 }
@@ -116,6 +115,14 @@ fn sidebar(s: &App, k: &Kit) -> El {
 /// The connection and the live angles.
 fn gimbal(s: &App, k: &Kit) -> El {
     let (title, detail) = match &s.conn {
+        // In a web page the gimbal is simulated (`web_engine.rs`), and the card says so.
+        Conn::Off if s.browser => {
+            ("Not connected".to_string(), "This page has no Bluetooth: Connect starts a gimbal simulated in the page.".to_string())
+        }
+        Conn::Scanning if s.browser => ("Connecting…".to_string(), "Starting the simulated gimbal.".to_string()),
+        Conn::Connected(name) if s.browser => {
+            (format!("Connected to {name}"), "Live angles from a gimbal simulated in this page.".to_string())
+        }
         Conn::Off => {
             ("Not connected".to_string(), "Turn the Ronin-SC on and make sure the DJI Ronin app isn't connected to it.".to_string())
         }
