@@ -9,3 +9,7 @@ path = "apps/howl"
 [macos]
 bundle_id = "dev.vogel.howl"
 app = "Howl.app"
+bundle_command = "HOWL_SIGN=- scripts/bundle.sh"
+bundle_dir = "dist"
+entitlements = "assets/Howl.entitlements"
+version_manifest = "Cargo.toml"
