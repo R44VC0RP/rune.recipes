@@ -769,7 +769,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 }
 
 fn main() {
-    rune::set_app_id("ly.anoma.graft");
+    rune::set_app_id("dev.vogel.graft");
     let spec = AppSpec::<AppState> {
         min_size: Some((900.0, 580.0)),
         scenes: SCENES,
