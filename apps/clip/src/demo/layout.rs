@@ -10,48 +10,50 @@ pub const MENU_H: f32 = 24.0;
 pub const TITLE_H: f32 = 28.0;
 pub const RADIUS: f32 = 10.0;
 
-pub const NOTES: [f32; 4] = [56.0, 72.0, 404.0, 420.0];
-pub const TERMINAL: [f32; 4] = [496.0, 132.0, 416.0, 376.0];
+pub const NOTES: [f32; 4] = [28.0, 72.0, 348.0, 420.0];
+pub const TERMINAL: [f32; 4] = [408.0, 116.0, 528.0, 404.0];
 
-/// The Notes window: a checklist, from its top-left corner.
+/// The Notes window: a checklist, from its top-left corner. The take ticks rows 2, 3 and 4, in
+/// that order (`src/demo.rs`), and never the last.
 pub const NOTE_PAD: f32 = 24.0;
-pub const NOTE_TITLE: &str = "Launch checklist";
+pub const NOTE_TITLE: &str = "Clip demo";
 pub const NOTE_DATE: &str = "December 4, 2026 at 9:38 AM";
 pub const ROW0: f32 = TITLE_H + 88.0;
 pub const ROW_H: f32 = 30.0;
 /// The tick box's side, and its left edge.
 pub const CHECK: f32 = 16.0;
 pub const CHECK_X: f32 = NOTE_PAD;
-pub const ITEMS: [&str; 5] = [
-    "Record the onboarding flow",
-    "Trim the intro to 20 seconds",
-    "Crop to 16:9 for the changelog",
-    "Export a GIF for the README",
-    "Send the clip to Maya",
+pub const ITEMS: [&str; 6] = [
+    "Record a demo of Clip",
+    "Realize I'm recording it with Clip",
+    "Record that instead",
+    "Act natural",
+    "Trim the part where I sighed",
+    "Stop recording",
 ];
 /// Ticked before the take starts.
 pub const DONE: usize = 2;
-pub const NOTE_FOOT: &str = "Ships Thursday, after the design review.";
+pub const NOTE_FOOT: &str = "Tap Control once to stop.";
 
 /// The Terminal window, from its top-left corner: IBM Plex Mono, whose every character is
 /// 0.6 em wide, so a typed character's cell is known.
-pub const TERM_TITLE: &str = "onboarding — -zsh — 54×19";
+pub const TERM_TITLE: &str = "clip — -zsh — 70×20";
 pub const TERM_PAD: f32 = 12.0;
 pub const MONO: f32 = 12.0;
 pub const ADVANCE: f32 = MONO * 0.6;
 pub const LINE_H: f32 = 17.0;
-pub const PROMPT: &str = "~/onboarding % ";
-/// What's typed after the prompt on line `TYPED_LINE`, then Return prints the lines after it.
-pub const TYPED: &str = "git commit -am \"Trim the intro\"";
-pub const TYPED_LINE: usize = 4;
-pub const LINES: [&str; 8] = [
+pub const PROMPT: &str = "clip % ";
+/// What's typed after the prompt on line `TYPED_LINE`, with a pause before its comma
+/// (`src/demo.rs`), then Return prints the lines after it.
+pub const TYPED: &str = "git commit -am \"it works on my machine, and this is my machine\"";
+pub const TYPED_LINE: usize = 3;
+pub const LINES: [&str; 7] = [
     "Last login: Fri Dec  4 09:31:07 on ttys002",
-    "~/onboarding % git status --short",
-    " M src/intro.rs",
-    " M src/steps.rs",
+    "clip % git status --short",
+    " M src/demo.rs",
     PROMPT,
-    "[main 4f2c9e1] Trim the intro",
-    " 2 files changed, 14 insertions(+), 6 deletions(-)",
+    "[main 4f2c9e1] it works on my machine, and this is my machine",
+    " 1 file changed, 2 insertions(+), 2 deletions(-)",
     PROMPT,
 ];
 

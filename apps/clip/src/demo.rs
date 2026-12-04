@@ -1,8 +1,8 @@
 //! The demo take: a made-up recording the browser build (`web.rs`) and the headless scenes open
 //! in the review, drawn frame by frame here rather than decoded from a movie. It is a pretend
 //! desktop at 2× (`demo/layout.rs`): a Notes checklist and a Terminal, with the pointer ticking
-//! two rows, moving to the Terminal, typing a commit, idling, then coming back to tick a third
-//! row. The windows' contents are pictures Rune drew (`assets/demo`, from
+//! two rows, moving to the Terminal, typing a commit that stops for a few seconds halfway, then
+//! coming back to tick a third row. The windows' contents are pictures Rune drew (`assets/demo`, from
 //! `examples/demo_sprites.rs`); the desktop, the windows' corners, shadows and buttons, the
 //! pointer, the click rings and the typing are drawn here. Its track (clicks, busy stretches,
 //! windows) is the one the recorder would have logged, so zoom, Speed up idle and Shot follow it.
@@ -21,7 +21,7 @@ use std::cell::{Cell, RefCell};
 
 /// What the review calls the take's file.
 pub const NAME: &str = "Demo take";
-pub const DURATION: f64 = 14.6;
+pub const DURATION: f64 = 16.4;
 const FPS: f64 = 60.0;
 /// The take's size in pixels.
 pub const W: usize = (DESKTOP.0 * SCALE) as usize;
@@ -32,20 +32,21 @@ const TERMINAL_ID: u32 = 46;
 
 /// The pointer's path: seconds, then the tip in desktop points. It eases from key to key along
 /// a slight arc, as a hand moves a mouse.
-const PATH: [(f64, f32, f32); 13] = [
-    (0.0, 300.0, 420.0),
-    (0.45, 300.0, 420.0),
-    (1.5, 89.0, 264.0),
-    (1.9, 89.0, 264.0),
-    (2.65, 89.0, 294.0),
-    (3.05, 89.0, 294.0),
-    (4.35, 712.0, 296.0),
-    (10.5, 712.0, 296.0),
-    (11.6, 89.0, 324.0),
-    (12.05, 89.0, 324.0),
-    (13.0, 250.0, 430.0),
-    (DURATION, 250.0, 430.0),
-    (f64::MAX, 250.0, 430.0),
+const PATH: [(f64, f32, f32); 14] = [
+    (0.0, 290.0, 440.0),
+    (0.45, 290.0, 440.0),
+    (1.5, 61.0, 264.0),
+    (1.9, 61.0, 264.0),
+    (2.65, 61.0, 294.0),
+    (3.05, 61.0, 294.0),
+    (4.35, 680.0, 270.0),
+    (POINTER_BACK, 680.0, 270.0),
+    (12.95, 61.0, 324.0),
+    (13.5, 61.0, 324.0),
+    (14.5, 236.0, 444.0),
+    (STILL_FROM, 248.0, 450.0),
+    (DURATION, 248.0, 450.0),
+    (f64::MAX, 248.0, 450.0),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -59,26 +60,38 @@ enum Act {
 /// Each click: when, where (desktop points) and what it does. Ticking a row also brings Notes
 /// to the front.
 const CLICKS: [(f64, f32, f32, Act); 4] = [
-    (1.7, 89.0, 264.0, Act::Tick(2)),
-    (2.85, 89.0, 294.0, Act::Tick(3)),
-    (4.55, 712.0, 296.0, Act::Terminal),
-    (11.8, 89.0, 324.0, Act::Tick(4)),
+    (1.7, 61.0, 264.0, Act::Tick(2)),
+    (2.85, 61.0, 294.0, Act::Tick(3)),
+    (4.55, 680.0, 270.0, Act::Terminal),
+    (13.15, 61.0, 324.0, Act::Tick(4)),
 ];
 
 /// Typing starts here; the pointer hides from the first key until it moves again, as macOS
 /// hides it.
-const TYPE_AT: f64 = 5.0;
-const POINTER_BACK: f64 = 10.5;
+const TYPE_AT: f64 = 4.7;
+const POINTER_BACK: f64 = 11.8;
+/// The pointer's last move: the take rests from here to its end.
+const STILL_FROM: f64 = 15.2;
 /// Return, after the last character.
 const RETURN_AFTER: f64 = 0.35;
+/// How long the typing stops before the commit message's comma: the idle stretch Speed up
+/// idle skips, and the sigh the last tick trims.
+const SIGH: f64 = 3.0;
 
-/// When each typed character lands: about 14 a second, unevenly, a little slower at spaces.
+/// The typed character the sigh comes before.
+fn sigh_at() -> usize {
+    TYPED.find(',').unwrap_or(TYPED.len())
+}
+
+/// When each typed character lands: quick, unevenly, a little slower at spaces, with the sigh.
 fn key_times() -> Vec<f64> {
     let mut t = TYPE_AT;
+    let sigh = sigh_at();
     TYPED.chars().enumerate().map(|(i, c)| {
+        if i == sigh { t += SIGH }
         let here = t;
         let jitter = ((i as f64 * 12.9898).sin() * 43758.5453).fract().abs();
-        t += 0.05 + 0.045 * jitter + if c == ' ' { 0.05 } else { 0.0 };
+        t += 0.035 + 0.035 * jitter + if c == ' ' { 0.02 } else { 0.0 };
         here
     }).collect()
 }
@@ -92,7 +105,8 @@ fn return_at(keys: &[f64]) -> f64 {
 pub fn track() -> Track {
     let norm = |r: [f32; 4]| [r[0] as f64 / DESKTOP.0 as f64, r[1] as f64 / DESKTOP.1 as f64, r[2] as f64 / DESKTOP.0 as f64, r[3] as f64 / DESKTOP.1 as f64];
     let clicks = CLICKS.iter().map(|&(t, x, y, _)| (t, x as f64 / DESKTOP.0 as f64, y as f64 / DESKTOP.1 as f64)).collect();
-    let typed_until = return_at(&key_times());
+    let keys = key_times();
+    let sigh = sigh_at();
     let (to_terminal, back) = (CLICKS[2].0, CLICKS[3].0);
     let window = |id, app: &str, title: &str, rect, focused| Window {
         id, pid: 0, app: app.into(), title: title.into(), rects: vec![(0.0, norm(rect))], focused,
@@ -100,12 +114,12 @@ pub fn track() -> Track {
     Track {
         frame: [0.0, 0.0, DESKTOP.0 as f64, DESKTOP.1 as f64],
         clicks,
-        busy: vec![(PATH[1].0, typed_until), (POINTER_BACK, PATH[10].0)],
+        busy: vec![(PATH[1].0, keys[sigh - 1]), (keys[sigh], STILL_FROM)],
         windows: Windows {
             // Longest in front first, as the recorder sorts them.
             list: vec![
                 window(TERMINAL_ID, "Terminal", TERM_TITLE, TERMINAL, back - to_terminal),
-                window(NOTES_ID, "Notes", "Notes", NOTES, DURATION - (back - to_terminal)),
+                window(NOTES_ID, "Notes", NOTE_TITLE, NOTES, DURATION - (back - to_terminal)),
             ],
             focus: vec![(0.0, NOTES_ID), (to_terminal, TERMINAL_ID), (back, NOTES_ID)],
         },
