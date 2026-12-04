@@ -6,7 +6,7 @@
 # shell syntax; blank lines and # comments are allowed. Own the file and chmod it 600.
 # Keys: APPLE_NOTARY_KEY (.p8 path, may begin with ~/ or $HOME/), APPLE_NOTARY_KEY_ID,
 # APPLE_NOTARY_ISSUER_ID, CLOUDFLARE_API_TOKEN. An explicit environment value takes priority.
-# If the token is missing, refresh cf's default profile and use its OAuth token.
+# Without an explicit token, refresh cf's default profile before preflight, publish and deploy.
 # RELEASE_NO_CF_FALLBACK=1 requires an explicit token. Wrangler's own login is never used.
 # RELEASE_SIGN_IDENTITY overrides the signing identity. RELEASE_ALLOW_DIRTY=1 skips only
 # the Git check; RELEASE_SKIP_SITE=1 skips the stable site refresh. RELEASE_DRY_RUN=1
@@ -75,7 +75,11 @@ def load_credentials():
     if not Path(key_path).is_file() or not os.access(key_path, os.R_OK):
         fail("APPLE_NOTARY_KEY must name a readable .p8 file")
     values["APPLE_NOTARY_KEY"] = str(Path(key_path).absolute())
-    if not values[TOKEN]:
+    return values
+
+
+def cloud_env(account, token):
+    if not token:
         if os.getenv("RELEASE_NO_CF_FALLBACK") == "1":
             fail("CLOUDFLARE_API_TOKEN is missing and cf fallback is disabled; refusing Wrangler's saved login")
         result = subprocess.run(["cf", "auth", "whoami", "--profile", "default"], cwd=Path.home(),
@@ -89,8 +93,7 @@ def load_credentials():
                 raise ValueError
         except (OSError, ValueError, KeyError, TypeError):
             fail("no usable OAuth token in cf's default profile; refusing Wrangler's saved login")
-        values[TOKEN] = token
-    return values
+    return dict(base, CLOUDFLARE_API_TOKEN=token, CLOUDFLARE_ACCOUNT_ID=account)
 
 
 def preflight(slug, creds):
@@ -127,9 +130,8 @@ const {config, error} = ts.readConfigFile('wrangler.jsonc', ts.sys.readFile);
 if (error || !/^[0-9a-f]{32}$/.test(config?.account_id)) process.exit(1);
 process.stdout.write(config.account_id);"""
     account = subprocess.check_output(["node", "-e", read_account], cwd=WORKER, env=base, text=True)
-    cloud = dict(base, CLOUDFLARE_API_TOKEN=creds[TOKEN], CLOUDFLARE_ACCOUNT_ID=account)
-    check = subprocess.run(["npx", "wrangler", "whoami", "--json"], cwd=WORKER, env=cloud,
-                           capture_output=True, text=True)
+    check = subprocess.run(["npx", "wrangler", "whoami", "--json"], cwd=WORKER,
+                           env=cloud_env(account, creds[TOKEN]), capture_output=True, text=True)
     if check.returncode:
         fail("Wrangler could not verify the supplied Cloudflare token")
     try:
@@ -140,7 +142,7 @@ process.stdout.write(config.account_id);"""
             or not any(row.get("id") == account for row in who.get("accounts", []))):
         fail("Wrangler did not list the pinned account using the supplied token")
     print(f"Preflight passed: {slug}, signing identity available, Cloudflare account {account}.", flush=True)
-    return cloud
+    return account
 
 
 def ship():
@@ -150,7 +152,7 @@ def ship():
         fail("usage: release/ship.sh <slug> [stable|dev]")
     slug, channel = args[0], args[1] if len(args) == 2 else "stable"
     creds = load_credentials()
-    cloud = preflight(slug, creds)
+    account = preflight(slug, creds)
     build = ["release/mac.sh", slug, channel]
     publish = ["release/publish.sh", slug, channel]
     refresh = channel == "stable" and os.getenv("RELEASE_SKIP_SITE") != "1"
@@ -171,7 +173,7 @@ def ship():
             fail("another ship is running from this checkout")
         signing = dict(base, **{key: creds[key] for key in NOTARY}, RELEASE_SKIP_NOTARIZE="0")
         subprocess.run(build, env=signing, check=True)
-        result = subprocess.run(publish, env=dict(cloud, RELEASE_ALLOW_UNNOTARIZED="0"),
+        result = subprocess.run(publish, env=dict(cloud_env(account, creds[TOKEN]), RELEASE_ALLOW_UNNOTARIZED="0"),
                                 stdout=subprocess.PIPE, text=True)
         if result.returncode:
             print(result.stdout, end="")
@@ -179,7 +181,7 @@ def ship():
         try:
             if refresh:
                 subprocess.run(["site/build.sh"], env=base, check=True)
-                subprocess.run(["npx", "wrangler", "deploy"], cwd=WORKER, env=cloud, check=True)
+                subprocess.run(["npx", "wrangler", "deploy"], cwd=WORKER, env=cloud_env(account, creds[TOKEN]), check=True)
         finally:
             # Show the publisher's content-addressed URLs even if the site refresh fails.
             print(result.stdout, end="", flush=True)

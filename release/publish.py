@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,25 @@ def snapshot(directory, temp, app, name, version, channel, allow_unnotarized):
     return filenames, targets
 
 
+def wrangler_error(output, token):
+    output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    if token:
+        output = output.replace(token, "[redacted]")
+    if re.search(r"\b(?:authentication (?:error|failure|failed)|unauthorized|forbidden|"
+                 r"(?:invalid|expired) (?:api |access )?token|401|403|10000)\b", output, re.I):
+        return "authentication failed: the Cloudflare token is expired or lacks R2 access"
+
+    for line in output.splitlines():
+        if re.search(r"\b(?:error|failed|fatal)\b|\w+Error:", line, re.I):
+            # Drop credential fields (including the whole Authorization value), URLs
+            # that may be signed, and unlabelled opaque tokens before shortening.
+            line = re.sub(r"\b(?:authorization|bearer|basic|(?:[\w-]+[_-])?token|"
+                          r"(?:api|x-auth)[_-]?key|password|secret)\b.*", "[redacted]", line, flags=re.I)
+            line = re.sub(r"https?://\S+|[A-Za-z0-9_./+=-]{24,}", "[redacted]", line)
+            return line.strip()[:200]
+    return "no Wrangler error detail"
+
+
 class Bucket:
     def __init__(self, mode, temp):
         self.mode = mode
@@ -84,7 +104,8 @@ class Bucket:
         if result.returncode:
             if action == "get" and "The specified key does not exist." in result.stdout:
                 return False
-            fail(f"Wrangler {action} failed for {key} (exit {result.returncode})")
+            reason = wrangler_error(result.stdout, self.env.get("CLOUDFLARE_API_TOKEN"))
+            fail(f"Wrangler {action} failed for {key} (exit {result.returncode}): {reason}")
         return True
 
     def get(self, key, path):
