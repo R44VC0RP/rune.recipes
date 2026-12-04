@@ -21,9 +21,12 @@ It writes `site/dist/`, ready to serve as static files:
 - `og.png` (1200x630), `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png` and
   `icon-512.png`: rendered headless by the same app.
 - `robots.txt`, `sitemap.xml`, `llms.txt` and `manifest.webmanifest`.
+- For each live app (below): `<slug>/`, its own build (`app.js`, `app_bg.wasm`) and page, and
+  what they share: `live.js`, the full Inter faces in `fonts/full/` and IBM Plex Mono.
 
 The build needs python3 3.11 or newer, Rust with the `wasm32-unknown-unknown` target, the
-`wasm-bindgen` CLI at `Cargo.lock`'s version, and a GPU for the headless renders.
+`wasm-bindgen` CLI at `Cargo.lock`'s version (every live app's lock pins the same), and a GPU
+for the headless renders.
 `wasm-opt` (binaryen) is optional and makes the wasm smaller.
 
 ## Data
@@ -32,7 +35,7 @@ The build needs python3 3.11 or newer, Rust with the `wasm32-unknown-unknown` ta
 and `page.py` writes the HTML from it, so adding an app is a matter of adding its TOML. An app's
 screenshot comes from its entry's optional `screenshot` path. Without one, the build uses the
 first local image in the app's README, then the first image in its `shots/`, `docs/images/` or
-`docs/` folder. An app gets a Download button when the release feed has a stable DMG for it
+`docs/` folder; an app with a `[web]` table shows its still instead (see below). An app gets a Download button when the release feed has a stable DMG for it
 (`release/publish.sh` writes the feed; the build reads it over the network, and `SITE_OFFLINE=1`
 skips that), or when its entry has an explicit `download` URL.
 
@@ -44,3 +47,101 @@ After a build, run the same view in a window, or render it headless, from `site/
 cd site/dist && ../target/debug/site
 ../target/debug/site --snap page.png --size 1280x900 --theme dark --at 2
 ```
+
+## Giving an app a live instance
+
+An app whose recipe has a `[web]` table runs live on the site. Its home-page entry shows a still
+of its window. *Try it* (or a click on the still) runs the app's own build in place of the still,
+in an iframe of `/<slug>/?embed` laid over the still's box. Below 768 pt *Try it* opens
+`/<slug>/` instead, which runs the app full window and is a plain page (still, text, links)
+without WebGPU or JavaScript. Only the app asked for loads, and *Close* removes it. Howl is the
+worked example: `apps/howl/src/{lib,web,web_audio}.rs`, `apps/howl/web/`, `recipes/howl.toml`.
+
+Touch only your app's folder and its recipe; `site/build.sh` picks it up from the recipe.
+
+1. **Make the app a library.** Move all of `src/main.rs` but `fn main` into `src/lib.rs`, and
+   rename `main` to `pub fn run()` behind `#[cfg(not(target_arch = "wasm32"))]`. `main.rs` becomes
+   `fn main() { app::run() }`. Put the window's size in `pub const SIZE` and `MIN_SIZE`, used by
+   `run()` and the web entry. An app that already has a library crate (Graft, Ronin) points
+   the web crate at that crate instead.
+2. **Keep the window exactly as it was.** Everything that differs in a browser sits behind
+   `cfg(target_arch = "wasm32")`: `#[cfg(target_arch = "wasm32")] mod web;`, a twin module swapped
+   in with `#[cfg_attr(target_arch = "wasm32", path = "web_audio.rs")] mod audio;` (same public
+   items), and `#[cfg(not(target_arch = "wasm32"))]` on what only the window uses (menus, close
+   and quit handlers, path dialogs, `run`). Check with `cargo check --locked` and
+   `RELEASE_SKIP_NOTARIZE=1 release/mac.sh <slug>`.
+3. **Replace what needs the machine with something honest.** Nothing may ask for a permission.
+   - An input such as a microphone, camera or device: simulate it, and name it so in the UI
+     (Howl's input is "Simulated input").
+   - Save: write the file into memory and hand it over as a download (Blob plus
+     `<a download>`; see `web.rs` `download`).
+   - Open: the page's own `<input type="file">`, clicked in the press or key handler, then read
+     the file with `wasm_bindgen_futures` and land it with `AppHandle::update`. Don't use
+     `Tx::pick_file`: at Rune `1f3a963`, in an app mounted with `canvas_id`, it answered
+     "cancelled" before any picker showed. Path dialogs (`open_file`, `save_file`) are refused
+     on the web.
+   - Hardware, Bluetooth, a network service: show the demo state, and disable what can't act,
+     saying why.
+   - Audio out: Web Audio (`web_audio.rs`). Start it from a press or key; that counts as the
+     user gesture browsers require.
+4. **Add a `web` scene** to the app's scene list (`--scene web`): demo content as the site shows
+   it. The web entry starts from the same function (`demo::web`), so the still and the live app
+   match.
+5. **Make the web crate**, `apps/<slug>/web/`. Copy `apps/howl/web/Cargo.toml`:
+   - `[lib] path = "../src/lib.rs"`, `crate-type = ["cdylib"]`.
+   - The app's Rune rev with `default-features = false`, plus the app's other pure-Rust
+     dependencies.
+   - Under wasm32 only: `js-sys`, `wasm-bindgen`, `wasm-bindgen-futures`, and `web-sys` with
+     the features you use. The window-only dependencies go under `cfg(not(target_arch =
+     "wasm32"))`.
+   - An empty `[workspace]`, and the app's `[patch.crates-io]` block.
+
+   Seed the lock with `cp ../Cargo.lock .`. Its `wasm-bindgen` must be the site's (0.2.130);
+   otherwise run `cargo update -p wasm-bindgen --precise 0.2.130`.
+6. **Export the entry** in `web.rs`: `#[wasm_bindgen(start)] pub fn start()`, which builds the
+   `AppSpec` as `run()` does and calls `rune::App::new(spec).canvas_id("app").font_url(...)
+   .try_run()`.
+   - Fonts: `../fonts/full/Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`
+     and `../fonts/IBMPlexMono-Regular.ttf`, with `families: ("Inter", "IBM Plex Mono")`.
+   - Wrap the app's view to zoom. With `?embed` it lays out at `SIZE`, scaled to the box;
+     full window it lays out at the window's size, zoomed below 1 only under `MIN_SIZE`. Copy
+     `view` and `canvas_size` from `web.rs`.
+   - Build it with no warnings:
+     `cd apps/<slug>/web && cargo gc build --release --lib --target wasm32-unknown-unknown`.
+7. **Render the still** from the `web` scene at 2x `SIZE`, into the app's folder:
+   `site/stills.sh <slug>` runs the recipe's `still_command`. Commit the PNG. For an app with
+   light and dark appearances, set `still_light` and `still_dark` and render each with
+   `--theme light` and `--theme dark`.
+8. **Declare it in the recipe:**
+
+   ```toml
+   [web]
+   crate = "web"               # the web crate's folder, in the app's folder
+   size = [1100, 580]          # the window's design size in points (SIZE); stills are 2x this
+   still = "docs/still.png"    # or still_light and still_dark
+   still_alt = "Howl's window: ..."   # what the still shows
+   still_command = "cargo run -- --scene web --size 1100x580 --scale 2 --snap docs/still.png"
+   ```
+
+9. **Build and look.** Run `SITE_OFFLINE=1 site/build.sh` and serve `site/dist` on loopback.
+   Then check:
+   - On the home page, *Try it* runs the app in place, and its controls work.
+   - Scrolling and resizing keep it over the still, and *Close* removes it.
+   - `/<slug>/` runs full window, and phone width opens `/<slug>/`.
+   - The console stays empty, and the page works with JavaScript off.
+
+Traps:
+
+- The home page's Inter is cut to Latin and lacks symbols apps draw (Howl's `∞`); apps load
+  the full faces from `fonts/full/`.
+- SF Mono, the window's default mono face, can't load in a browser, so mono text differs
+  slightly between the still (SF Mono) and the live app (IBM Plex Mono).
+- `Cx::layout_size` reports unzoomed points: compute the zoom from the canvas's CSS size, not
+  from a layout read, or it compounds on every run.
+- Headless snaps decode images on a worker; pass `--at 2` so they land.
+- `AppHandle::update` closures must be `Send`; `std::time::Instant::now()` panics in wasm (use
+  `rune::time::Instant`); there are no threads.
+- Browsers keep some chords: Cmd+N, Cmd+W and Cmd+T never reach the app. Over the live app the
+  wheel goes to the app, not the page.
+- The Worker serves `/<slug>/` from `site/dist/<slug>/index.html` as static assets; nothing to
+  change there.

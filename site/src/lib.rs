@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use rune::{AppSpec, Cx, El, Image, ImageCache, Waker};
 
 mod art;
+mod bridge;
 pub mod catalog;
 mod tokens;
 mod view;
@@ -30,19 +31,25 @@ enum Mode {
 
 pub struct State {
     mode: Mode,
-    /// Each app's screenshot, by the catalog's order; `None` for an app without one.
-    shots: Vec<Option<Image>>,
+    /// Each app's screenshot, and its dark version, by the catalog's order; `None` for an app
+    /// without one.
+    shots: Vec<Option<(Image, Option<Image>)>>,
     images: Option<ImageCache>,
+    /// The live app running in place of its still (`bridge`), by the catalog's order.
+    open: Option<usize>,
+    /// The page's width, as last laid out: a narrow page opens a live app full window instead.
+    width: f32,
 }
 
 fn init() -> State {
-    State { mode: Mode::Page, shots: Vec::new(), images: None }
+    State { mode: Mode::Page, shots: Vec::new(), images: None, open: None, width: 0.0 }
 }
 
 /// The screenshots are asked for at once: there are few, and the page shows them all.
 fn setup(s: &mut State, waker: Waker) {
     let cache = ImageCache::new(waker);
-    s.shots = CATALOG.apps.iter().map(|a| a.shot.as_ref().map(|shot| cache.file(&shot.src, 700.0, 2.0))).collect();
+    let file = |src: &str| cache.file(src, 700.0, 2.0);
+    s.shots = CATALOG.apps.iter().map(|a| a.shot.as_ref().map(|shot| (file(&shot.src), shot.dark.as_deref().map(file)))).collect();
     s.images = Some(cache);
 }
 
@@ -79,5 +86,5 @@ pub fn start() {
 #[wasm_bindgen::prelude::wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = console, js_name = error)]
-    fn log_error(message: &str);
+    pub(crate) fn log_error(message: &str);
 }

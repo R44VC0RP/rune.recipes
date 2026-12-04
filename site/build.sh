@@ -2,7 +2,8 @@
 # Builds rune.recipes into site/dist: the page as plain HTML (index.html, written from the catalog),
 # the Rune app that draws the same page in the browser (app.js, app_bg.wasm, boot.js), the fonts
 # both read, the apps' screenshots, the link card, the icons, robots.txt, sitemap.xml, llms.txt and
-# the web manifest.
+# the web manifest; and for each app whose recipe has a [web] table, its own build for the browser
+# and page in <slug>/ (README.md, "Giving an app a live instance").
 #
 # usage: site/build.sh
 #
@@ -41,22 +42,56 @@ cp "$rune/assets/web/first/Inter-Regular.ttf" "$rune/assets/web/first/Inter-Medi
 cp "$rune/assets/Inter-LICENSE.txt" "$next/fonts/"
 
 # 3. The app for the browser, small: the release profile's numbers for this build alone, and the
-#    builder's folders kept out of panic messages.
+#    builder's folders kept out of panic messages. `wasm DIR` builds the cdylib of the crate in the
+#    current folder and leaves app.js, app_bg.wasm and snippets/ in DIR.
+wasm() {
+    (
+        export CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+            CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_STRIP=debuginfo
+        cargo_ build --locked --release --lib --target wasm32-unknown-unknown \
+            --config "target.wasm32-unknown-unknown.rustflags=['--remap-path-prefix=$HOME=/home']"
+    )
+    meta=$(cargo metadata --format-version 1 --locked --no-deps)
+    built=$(printf '%s' "$meta" | python3 -I -c 'import json, os, sys
+m = json.load(sys.stdin)
+lib = next(t["name"] for p in m["packages"] for t in p["targets"] if "cdylib" in t["kind"])
+print(os.path.join(m["target_directory"], "wasm32-unknown-unknown", "release", lib.replace("-", "_") + ".wasm"))')
+    mkdir -p "$1"
+    "$bindgen" --target web --no-typescript --remove-name-section --out-dir "$1" --out-name app "$built"
+    if command -v wasm-opt >/dev/null 2>&1; then
+        wasm-opt -Oz --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
+            --enable-reference-types --enable-mutable-globals --enable-multivalue --enable-exception-handling \
+            "$1/app_bg.wasm" -o "$1/app_bg.opt.wasm"
+        mv "$1/app_bg.opt.wasm" "$1/app_bg.wasm"
+    else
+        say "no wasm-opt: the wasm stays as wasm-bindgen wrote it (brew install binaryen)"
+    fi
+}
 say "wasm"
-CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_STRIP=debuginfo \
-    cargo_ build --locked --release --lib --target wasm32-unknown-unknown \
-    --config "target.wasm32-unknown-unknown.rustflags=['--remap-path-prefix=$HOME=/home']"
-"$bindgen" --target web --no-typescript --remove-name-section --out-dir "$next" --out-name app target/wasm32-unknown-unknown/release/site.wasm
-if command -v wasm-opt >/dev/null 2>&1; then
-    wasm-opt -Oz --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
-        --enable-reference-types --enable-mutable-globals --enable-multivalue --enable-exception-handling \
-        "$next/app_bg.wasm" -o "$next/app_bg.opt.wasm"
-    mv "$next/app_bg.opt.wasm" "$next/app_bg.wasm"
-else
-    say "no wasm-opt: the wasm stays as wasm-bindgen wrote it (brew install binaryen)"
-fi
+wasm "$next"
 cp web/boot.js "$next/"
+
+# 3b. Each live app's own build (its recipe's [web] crate, at the app's own Rune rev) in <slug>/,
+#     and what they share: the full Inter faces (the page's are cut and lack symbols apps draw),
+#     IBM Plex Mono, and live.js, the loader of every app's page. Each app's Cargo.lock pins the
+#     site's wasm-bindgen, so one CLI makes every app's glue.
+python3 -I -c 'import json, sys
+for a in json.load(open(sys.argv[1]))["apps"]:
+    if a["live"]:
+        print(a["slug"], a["live"]["crate"], sep="\t")' "$site/target/catalog.json" > "$site/target/live.tsv"
+if [ -s "$site/target/live.tsv" ]; then
+    mkdir -p "$next/fonts/full"
+    cp "$rune/assets/web/Inter-Regular.ttf" "$rune/assets/web/Inter-Medium.ttf" "$rune/assets/web/Inter-SemiBold.ttf" "$next/fonts/full/"
+    cp "$rune/assets/IBMPlexMono-Regular.ttf" "$rune/assets/IBMPlexMono-LICENSE.txt" "$next/fonts/"
+    cp web/live.js "$next/"
+fi
+tab=$(printf '\t')
+while IFS="$tab" read -r slug crate; do
+    pinned=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3 }' "$root/$crate/Cargo.lock")
+    [ "$pinned" = "$version" ] || die "$slug: $crate/Cargo.lock has wasm-bindgen $pinned, the site's CLI is $version: cargo update --manifest-path $crate/Cargo.toml -p wasm-bindgen --precise $version"
+    say "wasm: $slug ($crate)"
+    (cd "$root/$crate" && wasm "$next/$slug")
+done < "$site/target/live.tsv"
 
 # 4. The same view natively, headless: the link card and the icons, rendered in next/ so it finds
 #    the fonts.

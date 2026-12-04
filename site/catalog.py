@@ -14,6 +14,10 @@ SITE_OFFLINE=1 skips the lookup.
 An app's screenshot is its catalog entry's `screenshot` (a path in the app's folder) when it has
 one, else the first local image its README shows, else the first image in its shots/, docs/images/
 or docs/ folder. An app with none shows none.
+
+An app with a [web] table has a live instance (site/README.md, "Giving an app a live instance"):
+its still, or its light and dark stills, take the screenshot's place, and the catalog says where
+its web crate is and the size its window was made at.
 """
 
 import json
@@ -128,6 +132,48 @@ def screenshot(entry, folder):
     return None
 
 
+def png_size(path):
+    data = path.read_bytes()[:24]
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        fail(f"{path}: a still is a PNG")
+    return struct.unpack(">II", data[16:24])
+
+
+def live(entry, folder, root, shots):
+    """The [web] table, checked: (live, shot) for the catalog, the stills copied into shots/."""
+    web, slug = entry["web"], entry["slug"]
+    known = {"crate", "size", "still", "still_light", "still_dark", "still_alt", "still_command"}
+    unknown = set(web) - known
+    if unknown:
+        fail(f"{slug}: [web] has unknown keys {', '.join(sorted(unknown))}")
+    crate = folder / web.get("crate", "")
+    if "crate" not in web or not (crate / "Cargo.toml").is_file() or not (crate / "Cargo.lock").is_file():
+        fail(f"{slug}: [web] crate is the web crate's folder in {folder}, with its Cargo.toml and Cargo.lock")
+    size = web.get("size")
+    if not (isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and v > 0 for v in size)):
+        fail(f"{slug}: [web] size is the window's [width, height] in points")
+    pair = "still_light" in web or "still_dark" in web
+    if pair == ("still" in web) or (pair and not ("still_light" in web and "still_dark" in web)):
+        fail(f"{slug}: [web] has a still, or a still_light and a still_dark")
+    files = {}
+    for key, suffix in (("still", ""), ("still_light", ""), ("still_dark", "-dark")):
+        if key not in web:
+            continue
+        path = folder / web[key]
+        if not path.is_file():
+            fail(f"{slug}: [web] {key} {web[key]} isn't in {folder}")
+        w, h = png_size(path)
+        if (w, h) != (size[0] * 2, size[1] * 2):
+            fail(f"{slug}: [web] {key} is {w}x{h}; at 2x a {size[0]}x{size[1]} window it is {size[0] * 2}x{size[1] * 2} (its still_command makes it)")
+        name = f"{slug}{suffix}.png"
+        shutil.copyfile(path, shots / name)
+        files[key] = f"shots/{name}"
+    light = files.get("still") or files["still_light"]
+    alt = web.get("still_alt") or f"{entry['name']}'s window"
+    shot = {"src": light, "dark": files.get("still_dark"), "width": size[0] * 2, "height": size[1] * 2, "alt": alt}
+    return {"path": f"{slug}/", "crate": str(crate.relative_to(root)), "size": size}, shot
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
@@ -166,8 +212,11 @@ def main():
             "source": f"{SITE['repo']}/tree/main/{entry['path'].strip('/')}",
             "download": download,
             "shot": None,
+            "live": None,
         }
-        found = screenshot(entry, folder)
+        found = None if "web" in entry else screenshot(entry, folder)
+        if "web" in entry:
+            app["live"], app["shot"] = live(entry, folder, root, shots)
         if found:
             path, alt = found
             name = f"{slug}{path.suffix.lower()}"
@@ -180,7 +229,10 @@ def main():
     catalog = {"site": {**SITE, "intro": INTRO}, "apps": apps}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"catalog: {len(apps)} apps, {sum(1 for a in apps if a['shot'])} with a screenshot, {sum(1 for a in apps if a['download'])} with a download")
+    print(
+        f"catalog: {len(apps)} apps, {sum(1 for a in apps if a['shot'])} with a screenshot, "
+        f"{sum(1 for a in apps if a['download'])} with a download, {sum(1 for a in apps if a['live'])} live"
+    )
 
 
 main()

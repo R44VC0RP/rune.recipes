@@ -41,6 +41,8 @@
 html{background:var(--bg);color:var(--text);font:400 15px/24px var(--rune-sans);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0}
 ::selection{background:var(--rune-selection)}
+/* A live app over its still (boot.js), above the Rune page's canvas and mirror. */
+.live-app{position:absolute;z-index:10;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:8px;background:transparent;outline:1px solid var(--line);outline-offset:-1px}
 </style>
 <style data-rune-static>
 .page{box-sizing:border-box;max-width:988px;margin:0 auto;padding:0 20px}
@@ -62,6 +64,7 @@ body{margin:0}
 .page .button{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:8px;background:var(--text);color:var(--bg);text-decoration:none}
 .page .button:hover{background:var(--button-hover)}
 .app img{display:block;width:100%;height:auto;margin-top:24px;border-radius:8px;background:var(--line);outline:1px solid var(--line);outline-offset:-1px}
+.page .shot{display:block}
 .page footer{border-top:1px solid var(--line);padding:24px 0 40px;font-size:14px;line-height:22px}
 @media(min-width:560px){.page{padding:0 24px}}
 @media(min-width:768px){

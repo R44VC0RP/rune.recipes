@@ -51,13 +51,23 @@ pub struct App {
     pub source: String,
     pub download: Option<String>,
     pub shot: Option<Shot>,
+    /// The app's own build for the browser, when it has one.
+    pub live: Option<Live>,
 }
 
-/// A screenshot beside the page (`shots/<slug>.png`), with its size in pixels.
+/// A screenshot beside the page (`shots/<slug>.png`), with its size in pixels; a live app's
+/// still, which may come in a dark version too.
 #[derive(Deserialize)]
 pub struct Shot {
     pub src: String,
+    pub dark: Option<String>,
     pub width: u32,
     pub height: u32,
     pub alt: String,
+}
+
+/// Where a live app runs: its page, relative to the site (`howl/`).
+#[derive(Deserialize)]
+pub struct Live {
+    pub path: String,
 }

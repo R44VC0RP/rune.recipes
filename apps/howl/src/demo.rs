@@ -1,11 +1,17 @@
 //! Made-up audio for headless snapshots, and `--probe`: the sound card and the file code
 //! without a window.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::audio::Engine;
-use crate::buf::{self, Buf, Depth, Doc};
-use crate::{After, App, Transport};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::buf::{self, Buf, Depth};
+use crate::buf::Doc;
+use crate::App;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::{After, Transport};
 
 /// Speech-shaped noise: bursts of a few harmonics with pauses between phrases.
 fn speech(rate: u32, seconds: f32, seed: u32) -> Vec<f32> {
@@ -47,6 +53,21 @@ fn demo(s: &mut App) {
     s.devices = vec!["MacBook Pro Microphone".into(), "Shure MV7+".into(), "Scarlett 2i2 USB".into()];
 }
 
+/// The browser build's input (`web_audio.rs`): a take made up as it records, as `speech` is.
+pub const SIMULATED_INPUT: &str = "Simulated input";
+
+/// What rune.recipes shows: the demo take with its selection, as a file named for what it is, and
+/// the browser build's input, which is simulated (`web_audio.rs`). Its still is
+/// `docs/still.png`; the browser build starts from the same state.
+pub fn web(s: &mut App) {
+    demo(s);
+    s.doc.path = Some("Demo take.wav".into());
+    s.doc.dirty = false;
+    s.default_device = SIMULATED_INPUT.into();
+    s.devices = vec![SIMULATED_INPUT.into()];
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn recording(s: &mut App) {
     demo(s);
     let rate = s.doc.rate as usize;
@@ -57,6 +78,7 @@ fn recording(s: &mut App) {
     s.meter = [0.42, 0.36];
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn zoomed(s: &mut App) {
     demo(s);
     s.sel = None;
@@ -66,8 +88,10 @@ fn zoomed(s: &mut App) {
     s.playhead = (48_000.0 * 0.4412) as usize;
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const SCENES: &[(&str, fn(&mut App))] = &[
     ("demo", demo),
+    ("web", web),
     ("recording", recording),
     ("zoomed", zoomed),
     ("devices", |s| {
@@ -89,6 +113,7 @@ pub const SCENES: &[(&str, fn(&mut App))] = &[
 
 /// `howl --probe`: edits and WAV files round-trip, the default microphone delivers samples,
 /// and the default output plays (silence) to its end.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn probe() {
     let rate = 48_000;
     let mut doc = Doc::with(rate, vec![speech(rate, 2.0, 1), speech(rate, 2.0, 2)], None);

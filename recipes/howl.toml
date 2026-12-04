@@ -13,3 +13,11 @@ bundle_command = "HOWL_SIGN=- scripts/bundle.sh"
 bundle_dir = "dist"
 entitlements = "assets/Howl.entitlements"
 version_manifest = "Cargo.toml"
+
+# A live instance on rune.recipes: site/README.md, "Giving an app a live instance".
+[web]
+crate = "web"
+size = [1100, 580]
+still = "docs/still.png"
+still_alt = "Howl's window: a stereo demo take with a selection, the transport, level meters and the input"
+still_command = "cargo run -- --scene web --size 1100x580 --scale 2 --snap docs/still.png"

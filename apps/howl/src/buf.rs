@@ -202,7 +202,16 @@ impl Depth {
 
 /// Reads a WAV file (any integer depth or float) as its sample rate and up to two channels.
 pub fn load_wav(path: &Path) -> Result<(u32, Vec<Vec<f32>>), String> {
-    let mut reader = hound::WavReader::open(path).map_err(|e| e.to_string())?;
+    read_wav(hound::WavReader::open(path).map_err(|e| e.to_string())?)
+}
+
+/// `load_wav` for a file's bytes, as a browser hands over a picked file.
+#[cfg(target_arch = "wasm32")]
+pub fn load_wav_bytes(bytes: &[u8]) -> Result<(u32, Vec<Vec<f32>>), String> {
+    read_wav(hound::WavReader::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?)
+}
+
+fn read_wav<R: std::io::Read>(mut reader: hound::WavReader<R>) -> Result<(u32, Vec<Vec<f32>>), String> {
     let spec = reader.spec();
     let channels = spec.channels.max(1) as usize;
     let keep = channels.min(2);
@@ -231,14 +240,29 @@ pub fn load_wav(path: &Path) -> Result<(u32, Vec<Vec<f32>>), String> {
     Ok((spec.sample_rate, out))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save_wav(path: &Path, rate: u32, ch: &[Vec<f32>], depth: Depth) -> Result<(), String> {
+    write_wav(hound::WavWriter::create(path, wav_spec(rate, ch, depth)).map_err(|e| e.to_string())?, ch, depth)
+}
+
+/// `save_wav` into memory, for a browser download.
+#[cfg(target_arch = "wasm32")]
+pub fn wav_bytes(rate: u32, ch: &[Vec<f32>], depth: Depth) -> Result<Vec<u8>, String> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    write_wav(hound::WavWriter::new(&mut out, wav_spec(rate, ch, depth)).map_err(|e| e.to_string())?, ch, depth)?;
+    Ok(out.into_inner())
+}
+
+fn wav_spec(rate: u32, ch: &[Vec<f32>], depth: Depth) -> hound::WavSpec {
     let (bits_per_sample, sample_format) = match depth {
         Depth::I16 => (16, hound::SampleFormat::Int),
         Depth::I24 => (24, hound::SampleFormat::Int),
         Depth::F32 => (32, hound::SampleFormat::Float),
     };
-    let spec = hound::WavSpec { channels: ch.len() as u16, sample_rate: rate, bits_per_sample, sample_format };
-    let mut writer = hound::WavWriter::create(path, spec).map_err(|e| e.to_string())?;
+    hound::WavSpec { channels: ch.len() as u16, sample_rate: rate, bits_per_sample, sample_format }
+}
+
+fn write_wav<W: std::io::Write + std::io::Seek>(mut writer: hound::WavWriter<W>, ch: &[Vec<f32>], depth: Depth) -> Result<(), String> {
     let full = match depth {
         Depth::I16 => 32_767.0,
         _ => 8_388_607.0,

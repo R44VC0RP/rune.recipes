@@ -1,27 +1,28 @@
 //! The page: the site's name and its one sentence, then each app in the catalog (its name, platforms
 //! and status beside its tagline, description, links and screenshot), then the repo's link.
 
-use rune::{Cx, El, Link, LinkPaint, Span, SurfaceFit, Tx, col, el, rich, row, text};
+use rune::{Cursor, Cx, El, Link, LinkPaint, Span, SurfaceFit, Tx, col, el, rich, row, text};
 
 use crate::catalog::App;
 use crate::tokens::*;
 use crate::{CATALOG, State};
 
 pub fn page(s: &State, cx: &mut Cx<State>) -> El {
-    let ink = ink(cx.system_dark());
+    let dark = cx.system_dark();
+    let ink = ink(dark);
     let bp = cx.layout_with("page", |r| Bp::of(r[2])).unwrap_or(Bp::Wide);
     let gutter = bp.gutter();
     let mut apps = col().key("apps").role("main").w_full();
     for (i, app) in CATALOG.apps.iter().enumerate() {
-        let shot = s.shots.get(i).and_then(Option::as_ref);
-        apps = apps.child(hairline(&format!("{}-rule", app.slug), ink)).child(entry(app, shot, bp, ink));
+        let shot = s.shots.get(i).and_then(Option::as_ref).map(|(light, night)| if dark { night.as_ref().unwrap_or(light) } else { light });
+        apps = apps.child(hairline(&format!("{}-rule", app.slug), ink)).child(entry(i, app, shot, s.open == Some(i), bp, ink));
     }
     let frame = col().key("frame").w_full().max_w(CONTENT + 2.0 * gutter).px(gutter)
         .child(header(bp, ink))
         .child(apps)
         .child(hairline("end-rule", ink))
         .child(footer(bp, ink));
-    let page = col().key("page").w_full().items_center().fill(ink.bg).child(frame);
+    let page = col().key("page").w_full().items_center().fill(ink.bg).on_layout(|s: &mut State, r: [f32; 4]| s.width = r[2]).child(frame);
     // In a window the page scrolls itself; in a browser the document scrolls it (`web_document`).
     #[cfg(not(target_arch = "wasm32"))]
     let page = page.h_full().scroll(rune::ScrollSpec { stick_bottom: false });
@@ -49,7 +50,7 @@ fn header(bp: Bp, ink: Ink) -> El {
     split("top", bp, col().key("top-label").child(name), col().key("top-body").child(intro)).role("banner").pt(top).pb(bottom)
 }
 
-fn entry(app: &App, shot: Option<&rune::Image>, bp: Bp, ink: Ink) -> El {
+fn entry(i: usize, app: &App, shot: Option<&rune::Image>, open: bool, bp: Bp, ink: Ink) -> El {
     let slug = &app.slug;
     let platforms = app.platforms.join(", ");
     let name = text(app.name.as_str()).key(format!("{slug}-name")).role("heading").level(2).font(NAME).color(ink.text).selectable(true);
@@ -71,6 +72,23 @@ fn entry(app: &App, shot: Option<&rune::Image>, bp: Bp, ink: Ink) -> El {
                 .child(text("Download").font(LINK).color(ink.bg)),
         );
     }
+    if let Some(live) = &app.live {
+        if open {
+            links = links.child(action(&format!("{slug}-close"), "Close", &format!("Close {}", app.name), ink, |s: &mut State, _: &str, _: &mut Tx| close(s)));
+            links = links.child(
+                rich("Full window", vec![Span::new(0, 11).underline(ink.underline)]).key(format!("{slug}-full")).href(live.path.as_str())
+                    .font(LINK).color(ink.text).cursor(Cursor::Pointer),
+            );
+        } else if bp.wide() {
+            links = links.child(action(&format!("{slug}-try"), "Try it", "Try it", ink, move |s: &mut State, _: &str, tx: &mut Tx| try_it(s, i, tx)));
+        } else {
+            // Too narrow to use it in place: its own page, as a plain link.
+            links = links.child(
+                rich("Try it", vec![Span::new(0, 6).underline(ink.underline)]).key(format!("{slug}-try")).href(live.path.as_str())
+                    .font(LINK).color(ink.text).cursor(Cursor::Pointer),
+            );
+        }
+    }
     links = links.child(link(&format!("{slug}-source"), "Source", &format!("{} source", app.name), &app.source, LINK, ink));
     let tagline = if bp == Bp::Phone { LEAD_PHONE } else { LEAD };
     let mut body = col().key(format!("{slug}-body"))
@@ -82,6 +100,10 @@ fn entry(app: &App, shot: Option<&rune::Image>, bp: Bp, ink: Ink) -> El {
             .radius(RADIUS).fill(ink.line).mt(24.0);
         if let Some(image) = shot {
             pic = pic.pixels_fit(image.pixels(), SurfaceFit::Fill);
+        }
+        // A live app's still runs it, as Try it does.
+        if app.live.is_some() && !open {
+            pic = pic.cursor(Cursor::Pointer).on_press_tx(move |s: &mut State, tx: &mut Tx| try_it(s, i, tx));
         }
         body = body.child(pic.border(1.0, ink.line));
     }
@@ -104,6 +126,35 @@ fn link(key: &str, label: &str, name: &str, url: &str, style: rune::TextStyle, i
         .key(key).font(style).color(ink.text).selectable(true)
         .link(Link::new(0..label.len(), url.to_owned()).label(name).hover(LinkPaint::new().underline(ink.text)))
         .on_link(open)
+}
+
+/// A link that does something on the page: drawn as `link`, its press `f`.
+fn action(key: &str, label: &str, name: &str, ink: Ink, f: impl Fn(&mut State, &str, &mut Tx) + 'static) -> El {
+    rich(label.to_owned(), vec![Span::new(0, label.len()).underline(ink.underline)])
+        .key(key).font(LINK).color(ink.text)
+        .link(Link::new(0..label.len(), key.to_owned()).role("button").label(name).hover(LinkPaint::new().underline(ink.text)))
+        .on_link(f)
+}
+
+/// Runs live app `i` in place of its still, or, on a page too narrow to use it there, opens its
+/// own page.
+fn try_it(s: &mut State, i: usize, tx: &mut Tx) {
+    let app = &CATALOG.apps[i];
+    let Some(live) = &app.live else { return };
+    if s.width >= Bp::WIDE {
+        s.open = Some(i);
+        crate::bridge::open(&live.path, &app.slug, &format!("{} running in the page", app.name));
+        return;
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = tx.open_url_same_tab(&live.path);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = tx;
+}
+
+fn close(s: &mut State) {
+    s.open = None;
+    crate::bridge::close();
 }
 
 /// `s` with its `[label](url)` links, the links at full strength.

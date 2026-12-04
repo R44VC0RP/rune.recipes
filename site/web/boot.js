@@ -44,4 +44,52 @@ function afterFirstPaint(then) {
   setTimeout(go, 3000);
 }
 
+// Live apps (src/bridge.rs): the Rune page asks for one in place of its still. It runs in an iframe of
+// its own page (?embed) laid over the still's box (the image in the app's article, `key`), which the
+// mirror keeps at the still's place, so
+// the app's wasm, GPU device and keys stay apart from this page's, and closing it frees them all.
+let live = null;
+globalThis.runeRecipes = {
+  open(path, key, title) {
+    this.close();
+    const frame = document.createElement('iframe');
+    frame.className = 'live-app';
+    frame.title = title;
+    frame.src = `${path}?embed`;
+    let queued = 0;
+    const place = () => {
+      queued = 0;
+      const box = document.getElementById(key)?.querySelector('[role=img], img')?.getBoundingClientRect();
+      if (!box) return;
+      const at = { left: `${box.left + scrollX}px`, top: `${box.top + scrollY}px`, width: `${box.width}px`, height: `${box.height}px` };
+      for (const [k, v] of Object.entries(at)) if (frame.style[k] !== v) frame.style[k] = v;
+    };
+    const moved = (records) => {
+      if (records?.every?.((r) => r.target === frame)) return;
+      if (!queued) queued = requestAnimationFrame(place);
+    };
+    const mirror = new MutationObserver(moved);
+    mirror.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+    const resized = new ResizeObserver(() => moved());
+    resized.observe(document.documentElement);
+    addEventListener('resize', moved);
+    frame.addEventListener('load', () => frame.focus(), { once: true });
+    place();
+    document.body.append(frame);
+    live = {
+      stop() {
+        mirror.disconnect();
+        resized.disconnect();
+        removeEventListener('resize', moved);
+        cancelAnimationFrame(queued);
+        frame.remove();
+      },
+    };
+  },
+  close() {
+    live?.stop();
+    live = null;
+  },
+};
+
 if ('gpu' in navigator && !plainOnly()) afterFirstPaint(start);
