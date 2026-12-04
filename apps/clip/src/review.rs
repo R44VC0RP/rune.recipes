@@ -10,12 +10,11 @@ use crate::view::{self, Source};
 use crate::zoom::{self, Key};
 use crate::{Clip, Phase};
 use rune::tok::type_;
-use crate::playback::Playback;
-use rune::{Color, Cx, Drag, El, Image, Live, LiveText, Phase as DragPhase, SurfaceFit, Tx, col, el, row, spacer, text};
+use crate::player::Player;
+use rune::{Color, Cx, Drag, El, Image, Live, LiveText, Phase as DragPhase, Pixels, SurfaceFit, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, SegmentedControl, Switch};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
-use std::time::Duration;
 
 pub const SIZE: (f32, f32) = (1180.0, 900.0);
 const TIMELINE_H: f32 = 56.0;
@@ -91,7 +90,9 @@ struct Preview {
 }
 
 pub struct Review {
-    pub player: Playback,
+    pub player: Player,
+    /// The recording's file, which the window's export reads.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub source: PathBuf,
     pub track: Track,
     /// Seconds.
@@ -100,7 +101,7 @@ pub struct Review {
     pub crop: [f32; 4],
     grab: Grab,
     pub aspect: Aspect,
-    pub film: Vec<Image>,
+    pub film: Vec<Pixels>,
     pub muted: bool,
     /// What the shot follows: Desktop (the crop), one window, or the window in front.
     pub shot: Source,
@@ -119,21 +120,37 @@ pub struct Review {
     preview: Cell<Option<Preview>>,
     rate: Cell<f32>,
     derived: RefCell<Option<Derived>>,
-    /// The player's failure has been reported (`Clip::error`), once.
+    /// The player's failure has been reported (`Clip::error`), once. The demo take never fails.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub failed: Cell<bool>,
 }
 
 impl Review {
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(path: PathBuf, waker: Option<&rune::Waker>, has_audio: bool) -> Self {
         // Frames come through Pixels, which wake the window themselves; the waker is for the
         // player ending on an error.
-        let player = Playback::file(&path, waker.cloned());
+        let player = Player::File(crate::playback::Playback::file(&path, waker.cloned()));
+        let track = Track::load(&path);
+        Self::open(player, path, track, has_audio)
+    }
+
+    /// The demo take (`demo.rs`), with its filmstrip, as the browser build opens it.
+    pub fn demo() -> Self {
+        let take = crate::demo::Player::new();
+        let film = take.film(FILM);
+        let mut review = Self::open(Player::Demo(take), PathBuf::from(crate::demo::NAME), crate::demo::track(), false);
+        review.film = film;
+        review
+    }
+
+    /// Plays `player` from its start, looping, as a new review does.
+    fn open(player: Player, source: PathBuf, track: Track, has_audio: bool) -> Self {
         player.set_muted(!has_audio);
         player.set_looping(true);
         player.play();
-        let track = Track::load(&path);
         Self {
-            player, source: path, track, trim: (0.0, f64::MAX), crop: FULL, grab: Grab::None, aspect: Aspect::Free, film: Vec::new(), muted: !has_audio,
+            player, source, track, trim: (0.0, f64::MAX), crop: FULL, grab: Grab::None, aspect: Aspect::Free, film: Vec::new(), muted: !has_audio,
             shot: Source::Desktop, icons: Vec::new(),
             playhead: Live::new([0.0, 0.0]), clock: LiveText::new("0:00.0 / 0:00.0"), video_rect: Live::new([0.0; 4]), frame_radius: Cell::new(0.0),
             track_w: Cell::new(SIZE.0 - 40.0), preview: Cell::new(None), rate: Cell::new(1.0), derived: RefCell::new(None),
@@ -382,7 +399,8 @@ pub fn on_key(s: &mut Clip, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
     let Some(r) = s.review.as_mut() else { return false };
     let t = r.player.time();
     match &ev.key {
-        Key::Enter => s.export(ev.mods.shift),
+        // The demo take has nothing to export (`actions` says so).
+        Key::Enter => if !r.player.is_demo() { s.export(ev.mods.shift) },
         Key::Escape => s.close_review(tx),
         Key::Text(c) => match c.to_lowercase().as_str() {
             " " => r.toggle_play(),
@@ -505,7 +523,7 @@ fn timeline(s: &Clip, r: &Review, cx: &mut Cx<Clip>) -> El {
         let cells = (width / cell).ceil().max(1.0) as usize;
         for c in 0..cells {
             let image = &r.film[((c as f32 + 0.5) / cells as f32 * r.film.len() as f32) as usize % r.film.len()];
-            track = track.child(el().key(format!("film-{c}")).absolute(c as f32 * cell, 0.0).w(cell).h(TIMELINE_H).pixels(image.pixels()).opacity(0.85));
+            track = track.child(el().key(format!("film-{c}")).absolute(c as f32 * cell, 0.0).w(cell).h(TIMELINE_H).pixels(image).opacity(0.85));
         }
     }
     let (zoom, idle) = r.derived(&s.settings, |p| (p.zoom.to_vec(), p.idle.to_vec()));
@@ -656,24 +674,32 @@ fn sidebar(s: &Clip, r: &Review) -> El {
     bar.child(spacer()).child(text(out).font(type_::MONO_CAPTION).color(ink(0.4)))
 }
 
-/// Copy (⏎) is the way out; GIF (⇧⏎) and Discard (Esc) beside it.
+/// Says so beside the actions while the review shows the demo take, which has no movie to export.
+const DEMO_NOTE: &str = "Simulated recording · Copy and GIF need the Mac app";
+
+/// Copy (⏎) is the way out; GIF (⇧⏎) and Discard (Esc) beside it. The demo take's Copy and GIF
+/// are off, and say why.
 fn actions(s: &Clip, r: &Review) -> El {
     let k = kit();
+    let demo = r.player.is_demo();
     let status = match &s.phase {
         Phase::Exporting(f) => format!("Exporting… {:.0}%", f * 100.0),
         Phase::Copied(path) => format!("Copied · {}", std::fs::metadata(path).map_or(String::new(), |m| megabytes(m.len()))),
+        _ if demo => DEMO_NOTE.into(),
         _ => String::new(),
     };
+    let export = |b: Button| if demo { b.disabled(true).help("Exporting needs the Mac app") } else { b };
     row().key("actions").w_full().h(32.0).gap(10.0).center_y()
         .child(text("00:00.0 / 00:00.0").live_text(&r.clock).font(type_::MONO_CAPTION).color(ink(0.7)))
-        .child(text(status).font(type_::MONO_CAPTION).color(match s.phase { Phase::Copied(_) => hex(GREEN), _ => ink(0.6) }))
-        .child(spacer())
+        // The room between the clock and the buttons, the status cut short to fit it rather than
+        // pushing the sidebar out of a narrow window.
+        .child(text(status).font(type_::MONO_CAPTION).color(match s.phase { Phase::Copied(_) => hex(GREEN), _ => ink(0.6) }).truncate().w(0.0).grow(1.0))
         .child(Button::new("Discard  Esc").variant(ButtonVariant::Ghost).shortcut("Esc")
             .on_press_tx(|s: &mut Clip, tx: &mut Tx| { tx.blur(); s.close_review(tx) }).build(k))
-        .child(Button::new("GIF  ⇧⏎").variant(ButtonVariant::Neutral).shortcut("⇧⏎")
-            .on_press_tx(|s: &mut Clip, tx: &mut Tx| { tx.blur(); s.export(true) }).build(k))
-        .child(Button::new("Copy  ⏎").variant(ButtonVariant::Contrast).shortcut("⏎")
-            .on_press_tx(|s: &mut Clip, tx: &mut Tx| { tx.blur(); s.export(false) }).build(k))
+        .child(export(Button::new("GIF  ⇧⏎").variant(ButtonVariant::Neutral).shortcut("⇧⏎")
+            .on_press_tx(|s: &mut Clip, tx: &mut Tx| { tx.blur(); s.export(true) })).build(k))
+        .child(export(Button::new("Copy  ⏎").variant(ButtonVariant::Contrast).shortcut("⏎")
+            .on_press_tx(|s: &mut Clip, tx: &mut Tx| { tx.blur(); s.export(false) })).build(k))
 }
 
 /// The review: the take and its timeline with the actions under them, and a narrow sidebar of
@@ -698,6 +724,7 @@ pub fn view(s: &Clip, r: &Review, cx: &mut Cx<Clip>) -> El {
 }
 
 /// The filmstrip, decoded on a thread; lands only if this recording still shows.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_film(s: &Clip) {
     let Some(r) = &s.review else { return };
     let (path, me) = (r.source.clone(), s.me.clone());
@@ -708,9 +735,10 @@ pub fn load_film(s: &Clip) {
         me.update(move |s, _| {
             let Some(images) = s.images.as_ref() else { return };
             let Some(r) = s.review.as_mut().filter(|r| r.source == path) else { return };
-            r.film = frames.into_iter().flatten().map(|f| images.rgba(f.w, f.h, f.rgba)).collect();
+            r.film = frames.into_iter().flatten().map(|f| images.rgba(f.w, f.h, f.rgba).pixels().clone()).collect();
         });
     });
 }
 
-pub const COPIED_HOLD: Duration = Duration::from_millis(900);
+#[cfg(not(target_arch = "wasm32"))]
+pub const COPIED_HOLD: std::time::Duration = std::time::Duration::from_millis(900);

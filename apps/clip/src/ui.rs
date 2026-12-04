@@ -1,7 +1,10 @@
 //! Colours, type and small pieces every Clip screen shares.
 
+use rune::Color;
+#[cfg(not(target_arch = "wasm32"))]
 use rune::tok::type_;
-use rune::{Color, El, TextStyle, el, row, text};
+#[cfg(not(target_arch = "wasm32"))]
+use rune::{El, TextStyle, el, row, text};
 use rune_kit::Kit;
 use std::sync::OnceLock;
 
@@ -16,12 +19,16 @@ pub fn kit() -> &'static Kit {
 }
 
 pub const BG: &str = "#0c0c0e";
+#[cfg(not(target_arch = "wasm32"))]
 pub const CARD: &str = "#16161a";
 pub const LINE: &str = "#26262c";
 pub const GREEN: &str = "#4cd97b";
+#[cfg(not(target_arch = "wasm32"))]
 pub const RED: &str = "#ff453a";
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const DISPLAY: TextStyle = TextStyle::new(28.0, 640.0);
+#[cfg(not(target_arch = "wasm32"))]
 pub const LEAD: TextStyle = TextStyle::new(15.0, 420.0);
 
 pub fn ink(a: f32) -> Color {
@@ -29,6 +36,7 @@ pub fn ink(a: f32) -> Color {
 }
 
 /// A key and what it does, for hint rows.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn hint(k: &str, what: &str) -> El {
     row().gap(5.0).center_y()
         .child(row().h(18.0).px(5.0).radius(4.0).center_y().fill(ink(0.1)).child(text(k.to_string()).font(type_::LABEL).color(ink(0.8))))
@@ -36,6 +44,7 @@ pub fn hint(k: &str, what: &str) -> El {
 }
 
 /// A big keycap that sinks and lights while `down`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn keycap(key: &str, label: &str, down: bool) -> El {
     let face = if down { hex("#3b82f6") } else { hex("#202026") };
     el().key(key.to_string()).size(64.0, 64.0).radius(14.0).fill(face).border(1.0, ink(if down { 0.0 } else { 0.12 }))
@@ -59,7 +68,7 @@ pub fn megabytes(bytes: u64) -> String {
 /// window (a double press maximizes), with the window buttons at the right: soft rounded
 /// buttons on Windows (a pill under the pointer, red for close), GNOME's round header-bar
 /// buttons on Linux. The symbols are drawn from lines, so no font decides how they look.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn titlebar() -> El {
     row().key("titlebar").absolute(0.0, 0.0).w_full().h(TITLEBAR).justify_end().center_y().gap(BUTTON_GAP).pr(BUTTON_INSET)
         .window_drag()
@@ -69,7 +78,7 @@ pub fn titlebar() -> El {
 }
 
 /// The band at the top of every window the title bar (or macOS's) sits in.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 const TITLEBAR: f32 = 36.0;
 
 /// Windows: rounded buttons a little apart, inset from the corner.
@@ -90,31 +99,31 @@ const STROKE: f32 = 1.5;
 const STROKE: f32 = 1.0;
 
 /// A line `w` long, turned `angle` radians about its middle.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 fn stroke(w: f32, angle: f32) -> El {
     el().absolute(0.0, 0.0).w_full().h_full().center().child(el().w(w).h(STROKE).radius(STROKE / 2.0).fill(ink(0.85)).rotate(angle))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 fn glyph() -> El {
     el().size(12.0, 12.0)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 fn minimize_glyph() -> El {
     // Centred on Windows; GNOME sets it low, as its symbolic icon does.
     let (y, w) = if cfg!(windows) { (5.25, 9.0) } else { (8.5, 10.0) };
     glyph().child(el().absolute((12.0 - w) / 2.0, y).w(w).h(STROKE).radius(STROKE / 2.0).fill(ink(0.85)))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 fn maximize_glyph() -> El {
     let (side, r) = if cfg!(windows) { (8.5, 2.5) } else { (9.0, 1.5) };
     let at = (12.0 - side) / 2.0;
     glyph().child(el().absolute(at, at).size(side, side).radius(r).border(STROKE, ink(0.85)))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 fn close_glyph() -> El {
     let quarter = std::f32::consts::FRAC_PI_4;
     let w = if cfg!(windows) { 11.0 } else { 13.0 };

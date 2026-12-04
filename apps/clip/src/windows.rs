@@ -17,6 +17,7 @@ unsafe extern "C" {
 }
 
 /// A normal window, front to back, in global points (top-left origin).
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug)]
 pub struct Info {
     pub id: u32,
@@ -59,12 +60,12 @@ pub fn on_screen(min: f64) -> Vec<Info> {
 
 /// No window list on Linux or Windows yet: Wayland has none to give, and X11's and
 /// Windows's aren't read.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn on_screen(_min: f64) -> Vec<Info> {
     Vec::new()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn app_path(_pid: i32) -> Option<std::path::PathBuf> {
     None
 }
@@ -110,12 +111,15 @@ pub struct Windows {
 }
 
 /// Smallest window worth following, in points.
+#[cfg(not(target_arch = "wasm32"))]
 const MIN_SIDE: f64 = 120.0;
 /// A rect change smaller than this (a fraction of the area) isn't logged.
+#[cfg(not(target_arch = "wasm32"))]
 const JITTER: f64 = 0.002;
 
 impl Windows {
     /// Logs the windows over `frame` (global points) at `t`.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn sample(&mut self, frame: [f64; 4], t: f64) {
         let [fx, fy, fw, fh] = frame;
         let mut front = None;
@@ -143,6 +147,7 @@ impl Windows {
 
     /// Totals how long each window was in front, up to `end`, and drops windows that never
     /// were (they're only ever behind others, so there's little to show of them).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn finish(&mut self, end: f64) {
         for (i, &(t, id)) in self.focus.iter().enumerate() {
             let until = self.focus.get(i + 1).map_or(end, |f| f.0);

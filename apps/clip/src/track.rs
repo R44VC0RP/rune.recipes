@@ -3,8 +3,11 @@
 //! next to the raw movie; auto-zoom follows the clicks and "skip idle" speeds up the rest.
 
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_os = "macos")]
 use std::time::{Duration, Instant};
@@ -78,10 +81,12 @@ pub struct Track {
 }
 
 impl Track {
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn path_for(raw: &Path) -> PathBuf {
         raw.with_extension("json")
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load(raw: &Path) -> Track {
         std::fs::read(Self::path_for(raw)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
@@ -105,11 +110,13 @@ impl Track {
 }
 
 /// Watches until `stop` is set, then returns what it saw.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct Tracker {
     stop: Arc<AtomicBool>,
     handle: std::thread::JoinHandle<Track>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Tracker {
     /// `windows`: also log the windows over `frame` (for a whole-screen recording).
     #[cfg(target_os = "macos")]
@@ -165,11 +172,13 @@ impl Tracker {
 
 /// Darkest a pixel outside a window's corner can be and still count as empty (the encoder
 /// leaves the black a little noisy).
+#[cfg(not(target_arch = "wasm32"))]
 const EMPTY: u8 = 12;
 
 /// A window recording's corner radius in pixels: the longest run of black along an edge from
 /// any of a frame's four corners, which is how far the window's rounded corner leaves the
 /// edge empty. Capped at a fifth of the short side, in case the window itself is black there.
+#[cfg(not(target_arch = "wasm32"))]
 fn window_corner(raw: &Path) -> f64 {
     let Some(f) = crate::thumbs::frames(raw, &[0.5], (16384.0, 16384.0)).pop().flatten() else { return 0.0 };
     let (w, h) = (f.w as usize, f.h as usize);

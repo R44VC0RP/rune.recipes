@@ -2,6 +2,7 @@
 //! window and how far the first run got (so a relaunch for Screen Recording resumes there).
 
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,7 +24,10 @@ pub enum Size {
 }
 
 impl Size {
+    // The home window's, which the browser doesn't have.
+    #[cfg(not(target_arch = "wasm32"))]
     pub const ALL: [Size; 3] = [Size::Original, Size::Fit1080, Size::Fit720];
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn label(self) -> &'static str {
         match self {
             Size::Original => "Original",
@@ -91,6 +95,8 @@ pub enum Quality {
     Max,
 }
 
+// The home window's and the export's, which the browser has neither of.
+#[cfg(not(target_arch = "wasm32"))]
 impl Quality {
     pub const ALL: [Quality; 3] = [Quality::Standard, Quality::High, Quality::Max];
     pub fn label(self) -> &'static str {
@@ -107,6 +113,7 @@ impl Quality {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub const FRAME_RATES: [u32; 2] = [60, 30];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -143,6 +150,7 @@ impl Default for Settings {
 
 /// Where Clip keeps what it remembers: Application Support on macOS, %APPDATA%\Clip on
 /// Windows, the XDG config directory on Linux.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn dir() -> PathBuf {
     #[cfg(target_os = "macos")]
     { crate::home().join("Library/Application Support/Clip") }
@@ -155,12 +163,14 @@ pub fn dir() -> PathBuf {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn path() -> PathBuf {
     dir().join("settings.json")
 }
 
 const VERSION: u32 = 1;
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Settings {
     pub fn load() -> Self {
         let mut s: Settings = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -193,4 +203,10 @@ impl Settings {
             if std::fs::write(&tmp, json).is_ok() { let _ = std::fs::rename(tmp, path); }
         });
     }
+}
+
+/// The browser keeps the review's choices for the visit only: nothing is written.
+#[cfg(target_arch = "wasm32")]
+impl Settings {
+    pub fn save(&self) {}
 }

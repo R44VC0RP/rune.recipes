@@ -4,9 +4,14 @@
 //! GIF; the sound comes from an AVMutableComposition of the trimmed range with each stretch
 //! scaled to its speed (`scaleTimeRange`, pitch kept).
 
-use crate::settings::{Background, Quality, Settings};
+use crate::settings::{Background, Quality};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::settings::Settings;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::track::Track;
-use crate::zoom::{self, Key};
+use crate::zoom::Key;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::zoom;
 #[cfg(target_os = "macos")]
 use objc2::rc::{Retained, autoreleasepool};
 #[cfg(target_os = "macos")]
@@ -17,10 +22,13 @@ use objc2::{class, msg_send};
 use objc2_core_media::{CMTime, CMTimeRange};
 #[cfg(target_os = "macos")]
 use objc2_foundation::{NSArray, NSError, NSString};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
-/// Everything the export needs, in the raw movie's pixels and seconds.
+/// Everything the export needs, in the raw movie's pixels and seconds. The browser makes one
+/// for the review's numbers but never exports.
 #[derive(Clone, Debug)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub struct Plan {
     pub start: f64,
     pub end: f64,
@@ -45,7 +53,9 @@ pub struct Plan {
 }
 
 pub const IDLE_SPEED: f64 = 4.0;
+#[cfg(not(target_arch = "wasm32"))]
 const GIF_FPS: i32 = 15;
+#[cfg(not(target_arch = "wasm32"))]
 const GIF_BOX: (u32, u32) = (800, 800);
 
 /// `w` × `h` scaled down (never up) to fit `bounds`, even on both sides.
@@ -111,10 +121,12 @@ pub fn length(plan: &Plan) -> f64 {
 }
 
 /// Source time at export time `tau`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn source_time(segs: &[(f64, f64, f64)], tau: f64) -> f64 {
     source_at(segs, tau)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn source_at(segs: &[(f64, f64, f64)], tau: f64) -> f64 {
     let mut acc = 0.0;
     for &(a, b, r) in segs {
@@ -126,7 +138,7 @@ fn source_at(segs: &[(f64, f64, f64)], tau: f64) -> f64 {
 }
 
 /// The local time for the export's name, as the Finder names screenshots.
-#[cfg(not(windows))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn stamp() -> String {
     let out = std::process::Command::new("date").arg("+%Y-%m-%d at %H.%M.%S").output().ok();
     out.and_then(|o| String::from_utf8(o.stdout).ok()).map(|s| s.trim().to_string()).unwrap_or_else(|| "clip".into())
@@ -154,6 +166,7 @@ fn range(start: f64, length: f64) -> CMTimeRange {
 }
 
 /// The recording's pixels the shot shows at source time `t`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn shown_px(plan: &Plan, t: f64) -> [f64; 4] {
     let r = crate::view::shown(crate::view::sample(&plan.views, t), zoom::sample(&plan.zoom, t));
     let (w, h) = (plan.video.0 as f64, plan.video.1 as f64);
@@ -178,6 +191,7 @@ pub fn frame_radius(canvas: &Canvas, corner: f64, video: (u32, u32), shown: [f64
 /// The plan the settings make of a whole recording with no review: the full take, the
 /// Desktop shot of all of it, zoomed where it was clicked and its idle stretches sped up when
 /// the settings say so, as `--export` does on every platform.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn plan_default(track: &Track, settings: &Settings, video: (u32, u32), duration: f64, gif: bool) -> Plan {
     let px = (video.0 as f64, video.1 as f64);
     let (views, size) = crate::view::plan(crate::view::Source::Desktop, &track.windows, [0.0, 0.0, 1.0, 1.0], px, 0.0, duration);
@@ -213,6 +227,7 @@ pub fn audio_composition(asset: &AnyObject, plan: &Plan) -> Result<Retained<AnyO
 }
 
 /// Exports `plan` of `source` into `dir`, calling `progress` with 0..1. Returns the new file.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run(source: &Path, plan: &Plan, dir: &Path, progress: impl Fn(f32)) -> Result<PathBuf, String> {
     if !source.is_file() { return Err(format!("the recording is gone: {}", source.display())) }
     std::fs::create_dir_all(dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;

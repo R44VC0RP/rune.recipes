@@ -27,20 +27,6 @@ fn trace(what: &str) {
     eprintln!("clip: {what} +{:.0} ms", t0.map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0));
 }
 
-
-#[derive(Clone, PartialEq)]
-pub enum Phase {
-    Idle,
-    /// The picker shows: a window, an area or the whole screen.
-    Picking,
-    Starting,
-    Recording,
-    Finishing,
-    Review,
-    Exporting(f32),
-    Copied(PathBuf),
-}
-
 pub struct Recent {
     pub path: PathBuf,
     pub image: Option<Image>,
@@ -98,6 +84,15 @@ const RETAKE_GUARD: Duration = Duration::from_millis(900);
 const KEEP_RAW: usize = 4;
 
 impl Clip {
+    /// The state Clip starts in, idle in the menu bar.
+    fn first(settings: Settings, me: AppHandle<Clip>, hud: OverlayHandle<Hud>, picker: OverlayHandle<picker::Picker>, worker: mpsc::Sender<Cmd>, key_name: &'static str) -> Clip {
+        Clip {
+            phase: Phase::Idle, settings, me, hud, picker, picking_display: 0, worker, waker: None, images: None, icon: None, review: None,
+            asked_screen: false, asked_mic: false, key_down: false, login: None, mic_ok: false, screen_seen: permissions::Access::Off, recent: Vec::new(), toast: None,
+            key_name, stopped_at: None, started_at: None, traced_frame: false, error: None,
+        }
+    }
+
     pub fn screen_access(&self) -> permissions::Access {
         permissions::screen_access(self.asked_screen, self.waker.clone())
     }
@@ -487,8 +482,10 @@ fn on_key(s: &mut Clip, ev: &KeyEvent, tx: &mut Tx) -> bool {
     false
 }
 
-fn poll(s: &mut Clip, _: f64, tx: &mut Tx) -> bool {
+fn poll(s: &mut Clip, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    // The demo take (headless scenes) runs on the frame clock; a recording keeps its own.
+    if let Some(r) = &s.review { r.player.tick(now) }
     if s.phase == Phase::Review && !s.traced_frame && s.review.as_ref().is_some_and(|r| r.player.natural_size().is_some()) {
         s.traced_frame = true;
         trace("video loaded");
@@ -574,10 +571,14 @@ fn app_main() {
     if std::env::args().nth(1).as_deref() == Some("--render-frame") { render::frame_cli(&std::env::args().skip(2).collect::<Vec<_>>()) }
     if std::env::args().nth(1).as_deref() == Some("--export") { export_cli(&std::env::args().skip(2).collect::<Vec<_>>()) }
     let trigger = hotkey::Trigger::from_env();
-    let settings = Settings::load();
+    // `--snap`, `--scene` and Rune's other tooling flags (debug builds) render a scene headless
+    // (src/demo.rs): no hotkey, recorder, menu bar, updater or saved settings.
+    let headless = rune::is_headless();
+    let settings = if headless { Settings::default() } else { Settings::load() };
     let spec = AppSpec {
         on_key: Some(on_key),
         poll: Some(poll),
+        scenes: demo::SCENES,
         setup: Some(|s: &mut Clip, w: Waker| {
             let images = ImageCache::new(w.clone());
             s.icon = Some(images.load(&include_bytes!("../assets/clip-icon-256.png")[..]));
@@ -613,6 +614,10 @@ fn app_main() {
         picker::Picker::new(app.handle(), trigger.name),
     );
     let me = app.handle();
+    if headless {
+        app.args(std::env::args().skip(1)).init(move || Clip::first(settings, me, hud, picker, mpsc::channel().0, trigger.name)).run();
+        return;
+    }
     let worker = worker(me.clone(), hud.clone());
     let keys = me.clone();
     hotkey::watch(trigger, move |ev| keys.update_if(move |s, tx| s.hotkey(ev, tx)));
@@ -640,11 +645,7 @@ fn app_main() {
     let open = std::env::args().nth(1).map(PathBuf::from).filter(|p| p.is_file());
     let first_run = settings.setup != Setup::Done;
     let opener = me.clone();
-    let app = app.args(Vec::new()).init(move || Clip {
-        phase: Phase::Idle, settings, me, hud, picker, picking_display: 0, worker, waker: None, images: None, icon: None, review: None,
-        asked_screen: false, asked_mic: false, key_down: false, login: None, mic_ok: false, screen_seen: permissions::Access::Off, recent: Vec::new(), toast: None,
-        key_name: trigger.name, stopped_at: None, started_at: None, traced_frame: false, error: None,
-    });
+    let app = app.args(Vec::new()).init(move || Clip::first(settings, me, hud, picker, worker, trigger.name));
     opener.update(|s, _| menubar::install(s.me.clone(), s.key_name));
     #[cfg(target_os = "macos")]
     {
