@@ -673,27 +673,26 @@ pub fn scene_error(s: &mut App) {
     s.edits.duration = TextEdit::new("40");
 }
 
-/// rune.recipes: the app in a browser (`web.rs` starts from it) and its still. A take of a desk
-/// set-up, ready to play on the simulated gimbal, parked at its first keyframe, with the tilt-up
-/// reveal selected.
+/// rune.recipes: the app in a browser (`web.rs` starts from it) and its still. A program ready to
+/// play on the simulated gimbal, parked at its first keyframe, with the reveal selected. Played, it
+/// looks at the ceiling, tilts slowly down to the subject, holds a little too long and nods.
 pub fn scene_web(s: &mut App) {
     s.browser = true;
     s.program = Program {
         version: 1,
-        name: Some("Desk reveal, wide".into()),
+        name: Some("Hero shot: sandwich".into()),
         keyframes: vec![
-            Keyframe { pan: Some(0.0), tilt: Some(-8.0), roll: Some(0.0), duration: 2.0, hold: 1.0 },
-            Keyframe { pan: Some(-35.0), tilt: Some(-15.0), roll: None, duration: 6.0, hold: 0.5 },
-            Keyframe { pan: Some(-35.0), tilt: Some(4.5), roll: None, duration: 4.0, hold: 1.5 },
-            Keyframe { pan: Some(20.0), tilt: Some(2.0), roll: None, duration: 8.0, hold: 0.5 },
-            Keyframe { pan: Some(62.5), tilt: Some(-6.0), roll: Some(-2.0), duration: 7.0, hold: 2.0 },
-            Keyframe { pan: Some(0.0), tilt: Some(0.0), roll: Some(0.0), duration: 5.0, hold: 0.0 },
+            Keyframe { pan: Some(-40.0), tilt: Some(18.0), roll: Some(0.0), duration: 2.0, hold: 1.0 },
+            Keyframe { pan: Some(-12.0), tilt: Some(6.0), roll: None, duration: 7.0, hold: 0.5 },
+            Keyframe { pan: Some(0.0), tilt: Some(-24.0), roll: None, duration: 9.0, hold: 4.5 },
+            Keyframe { pan: Some(0.0), tilt: Some(-27.0), roll: None, duration: 0.4, hold: 0.0 },
+            Keyframe { pan: Some(0.0), tilt: Some(-24.0), roll: None, duration: 0.4, hold: 0.0 },
         ],
     };
-    s.path = Some(PathBuf::from("desk-reveal.json"));
+    s.path = Some(PathBuf::from("sandwich.json"));
     s.reset_ids();
     s.conn = Conn::Connected(SIMULATED.into());
-    s.attitude = Some(Attitude { pan: 0.0, tilt: -8.0, roll: 0.0 });
+    s.attitude = Some(Attitude { pan: -40.0, tilt: 18.0, roll: 0.0 });
     s.selected = 2;
     s.load_edits();
 }
