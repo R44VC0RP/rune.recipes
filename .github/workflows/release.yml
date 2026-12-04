@@ -50,23 +50,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate app recipe
-        shell: python3 {0}
         run: |
-          import os, re, sys, tomllib
-          from pathlib import Path
-
-          slug = os.environ["APP"]
-          if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", slug):
-              sys.exit("Invalid recipe slug")
-          path = Path("recipes") / f"{slug}.toml"
-          if not path.is_file():
-              sys.exit(f"No recipe at {path}")
-          with path.open("rb") as f:
-              mac = tomllib.load(f).get("macos")
-          if not isinstance(mac, dict) or not all(
-              isinstance(mac.get(key), str) and mac[key].strip() for key in ("bundle_id", "bundle_command")
-          ):
-              sys.exit(f"{path} has no configured macOS build")
+          python3 -I release/mac-metadata.py recipe "$PWD" "$APP" > /dev/null
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:

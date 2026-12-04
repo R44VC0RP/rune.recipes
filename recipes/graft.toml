@@ -8,4 +8,5 @@ path = "apps/graft"
 
 [macos]
 bundle_id = "dev.vogel.graft"
-app = "Graft.app"
+package = "graft"
+version_manifest = "apps/desktop/Cargo.toml"

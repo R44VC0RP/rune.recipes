@@ -4,13 +4,20 @@
 # Produces the installer DMG and arm64 update ZIP in dist/release/<slug>/<version>/.
 # recipes/<slug>.toml: name names the artifacts; path is the app's repo-relative directory.
 # [macos] keys (paths are relative to the app's directory):
-#   bundle_command   Shell command to build the bundle. Its signature is replaced.
-#   bundle_dir       Directory in which that command leaves the .app.
-#   app              Filename of the .app inside bundle_dir.
+#   bundle_command   Custom shell command to build the bundle; omit to use bundle-mac.sh.
+#   bundle_dir       Required with bundle_command: directory in which it leaves the .app.
+#   app              Filename for a custom bundle; the shared bundler uses <name>.app.
+#   package          Required without bundle_command: Cargo package to build --locked --release.
+#   binary           Shared bundler: Cargo binary target/executable (default: package).
+#   icon             Shared bundler: optional .icns or square PNG of at least 1024 pixels.
+#   min_macos        Shared bundler: MACOSX_DEPLOYMENT_TARGET and LSMinimumSystemVersion (default: "13.0").
+#   agent            Shared bundler: optional boolean LSUIElement for menu-bar apps.
+#   [macos.usage]    Shared bundler: optional prompt strings keyed by ^NS[A-Za-z]+UsageDescription$.
 #   bundle_id        Required Info.plist and code-signature identifier.
 #   entitlements     Optional plist applied to the app and its executable helpers.
 #   requirement      Optional codesign requirement the finished app must satisfy.
-#   version_manifest Cargo manifest whose package.version must match the built app.
+#   version_manifest Cargo package manifest; version.workspace=true inherits workspace.package.version.
+#                    For generated plists, the numeric version core supplies CFBundleVersion.
 # RELEASE_SIGN_IDENTITY overrides the Developer ID identity (team 9G68SMNHEU).
 # Notarization uses APPLE_NOTARY_KEY (.p8 path), APPLE_NOTARY_KEY_ID and APPLE_NOTARY_ISSUER_ID.
 set +x
@@ -73,7 +80,11 @@ printf 'Building %s %s (%s)\n' "$name" "$version" "$channel"
   cd "$project"
   unset APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID
   export RELEASE_CHANNEL="$channel"
-  /bin/sh -ec "$bundle_command"
+  if [[ -n $bundle_command ]]; then
+    /bin/sh -ec "$bundle_command"
+  else
+    "$root/release/bundle-mac.sh" "$slug"
+  fi
 ) || die "bundle command failed for $slug"
 source_app="$project/$bundle_dir/$app_file"
 [[ -d $source_app ]] || die "bundle command did not produce $source_app"
