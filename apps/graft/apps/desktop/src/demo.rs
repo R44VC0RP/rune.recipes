@@ -32,8 +32,6 @@ pub(crate) const ALEX: Person = Person { name: "Alex Chen", email: "alex@example
 const SAM: Person = Person { name: "Sam Rivera", email: "sam@example.com", login: "samrivera" };
 const PRIYA: Person = Person { name: "Priya Natarajan", email: "priya@example.com", login: "priyan" };
 const JONAS: Person = Person { name: "Jonas Weber", email: "jonas@example.com", login: "jweber" };
-const MARA: Person = Person { name: "Mara Lindqvist", email: "mara@example.com", login: "maral" };
-const TOMAS: Person = Person { name: "Tomás Ortega", email: "tomas@example.com", login: "tortega" };
 
 pub(crate) struct DemoCommit {
     pub sha: String,
@@ -64,6 +62,8 @@ pub(crate) struct DemoWorktree {
 
 pub(crate) struct DemoStash {
     pub branch: String,
+    /// What the stash says it is.
+    pub message: String,
     pub time: i64,
     /// The commit the changes were made on, and the working tree they were taken from.
     pub base: String,
@@ -94,8 +94,10 @@ pub(crate) struct Demo {
 }
 
 /// The Changes tab opens with the first two hunks of `diff_view.rs` ticked and the rename left
-/// out, so the commit button reads "Commit 4 of 5 files".
-const SUMMARY: &str = "Use Primer diff colours and word highlights";
+/// out, so the commit button reads "Commit 4 of 5 files". The message is the third go at deleting
+/// old_toolbar.rs; History has the first two.
+const SUMMARY: &str = "Wire word highlights, retire old_toolbar.rs";
+const DESCRIPTION: &str = "The visual diff gate has its own copy now. I checked. Twice.";
 
 /// What rune.recipes shows: Graft on its own repository, on a feature branch with work in
 /// progress, the appearance following the system's (`dark`). Its stills are
@@ -149,6 +151,7 @@ pub fn web(s: &mut AppState, dark: bool) -> Demo {
         }
     }
     s.commit_summary.replace_text(SUMMARY);
+    s.commit_description.replace_text(DESCRIPTION);
 
     // History: the newest commit and its first file, as a click on it shows them.
     if let Some(commit) = s.commits.first().cloned() {
@@ -166,7 +169,7 @@ pub fn web(s: &mut AppState, dark: bool) -> Demo {
 
 impl Demo {
     pub fn new(now: i64) -> Self {
-        Self { repos: vec![graft(now), rune_repo(now), dotfiles(now), sandbox(now)] }
+        Self { repos: vec![graft(now), weekend_project(now), dotfiles(now), rebase_practice(now)] }
     }
 
     /// The app's store as a person who has used Graft for a while has it.
@@ -410,7 +413,7 @@ impl DemoRepo {
                 index,
                 ref_name: format!("stash@{{{index}}}"),
                 branch_name: stash.branch.clone(),
-                message: String::new(),
+                message: stash.message.clone(),
                 timestamp: stash.time,
                 files: changes(&self.tree_at(Some(&stash.base)), &stash.tree),
             })
@@ -721,8 +724,8 @@ fn graft(now: i64) -> DemoRepo {
         Add("apps/desktop/src/main.rs", include_str!("demo/graft/main.rs.txt")),
         Add("apps/desktop/src/icons.rs", ICONS),
         Add("apps/desktop/src/theme.rs", include_str!("demo/graft/theme.rs.txt")),
-        Add("apps/desktop/src/old_toolbar.rs", include_str!("demo/graft/old_toolbar.rs.txt")),
-    ], "Initial Rune shell mirroring GitHub Desktop 3.6.3 layout", "Sets up the 50px toolbar, the sidebar and Primer's dark and light colours.", &ALEX, 24 * DAY + 2 * HOUR, &[]);
+        Add(OLD_TOOLBAR_PATH, include_str!("demo/graft/old_toolbar.rs.txt")),
+    ], "Start a Git client", "Toolbar, sidebar and both colour schemes. How hard can the rest be.", &ALEX, 24 * DAY + 2 * HOUR, &[]);
     let c2 = r.commit_ops(now, Some(&c1), &[
         Add("crates/git-core/Cargo.toml", include_str!("demo/graft/core-Cargo.toml.txt")),
         Add("crates/git-core/src/lib.rs", include_str!("demo/graft/core-lib.rs.txt")),
@@ -730,109 +733,130 @@ fn graft(now: i64) -> DemoRepo {
         Add("crates/git-core/src/status.rs", include_str!("demo/graft/status.rs.txt")),
         Edit("Cargo.toml", &[("members = [\"apps/desktop\"]", "members = [\"apps/desktop\", \"crates/git-core\"]"), ("serde = { version = \"1\", features = [\"derive\"] }\n", "serde = { version = \"1\", features = [\"derive\"] }\nthiserror = \"2\"\n")]),
         Edit("apps/desktop/Cargo.toml", &[("[dependencies]\n", "[dependencies]\ngit-core = { path = \"../../crates/git-core\" }\n")]),
-    ], "Add git-core crate with a porcelain v2 status parser", "", &ALEX, 22 * DAY + 5 * HOUR, &[]);
+    ], "Parse git status", "Porcelain v2 with -z. The app now knows which files changed, which is most of the job.", &ALEX, 22 * DAY + 5 * HOUR, &[]);
     let c3 = r.commit_ops(now, Some(&c2), &[
         Add("crates/git-core/src/diff.rs", include_str!("demo/graft/diff.rs.txt")),
         Edit("crates/git-core/src/lib.rs", &[("pub mod model;", "pub mod diff;\npub mod model;")]),
-    ], "Parse unified diffs into hunks with line numbers", "Keeps a flat index per line so partial staging can address lines across hunks.", &PRIYA, 20 * DAY + HOUR, &[]);
+    ], "Parse unified diffs into hunks with line numbers", "Every line gets a flat index so partial staging can point at it. Every line deserves an address.", &PRIYA, 20 * DAY + HOUR, &[]);
     let c4 = r.commit_ops(now, Some(&c3), &[
         Add("apps/desktop/src/diff_view.rs", include_str!("demo/graft/diff_view.rs.txt")),
         Edit("apps/desktop/src/main.rs", &[("mod icons;", "mod diff_view;\nmod icons;")]),
-    ], "Render diffs as virtual rows with a line-number gutter", "", &ALEX, 18 * DAY + 6 * HOUR, &[]);
+    ], "Draw diffs as rows with a line-number gutter", "", &ALEX, 18 * DAY + 6 * HOUR, &[]);
     let c5 = r.commit_ops(now, Some(&c4), &[
         Add(".github/workflows/ci.yml", include_str!("demo/graft/ci.yml.txt")),
-    ], "Run clippy and tests on macOS and Linux in CI", "", &SAM, 16 * DAY + 3 * HOUR, &[]);
+    ], "Run clippy and tests in CI", "Now something tells us what we did wrong on two operating systems at once.", &SAM, 16 * DAY + 3 * HOUR, &[]);
     let c6 = r.commit_ops(now, Some(&c5), &[
         Add("crates/git-core/src/branch_ops.rs", include_str!("demo/graft/branch_ops.rs.txt")),
         Add("apps/desktop/src/popovers.rs", include_str!("demo/graft/popovers.rs.txt")),
         Edit("crates/git-core/src/lib.rs", &[("pub mod diff;", "pub mod branch_ops;\npub mod diff;")]),
         Edit("crates/git-core/src/model.rs", &[(MODEL_STATUS_ANCHOR, MODEL_BRANCH)]),
         Edit("apps/desktop/src/main.rs", &[("mod old_toolbar;", "mod old_toolbar;\nmod popovers;")]),
-    ], "Branch list with a filter in a toolbar popover", "", &ALEX, 14 * DAY + 4 * HOUR, &[]);
+    ], "Branch list with a filter in a toolbar popover", "The filter is for the day there are more than four branches.", &ALEX, 14 * DAY + 4 * HOUR, &[]);
     let c7 = r.commit_ops(now, Some(&c6), &[
         Edit("crates/git-core/src/status.rs", &[("            status.files.extend(parse_entry(entry, 8, old_path));", "            // A rename has one more field, its similarity score, before the path.\n            status.files.extend(parse_entry(entry, 9, old_path));")]),
-    ], "Fix status parsing of renamed entries", "Rename records carry a similarity score before the path, so they have nine fields, not eight: paths with a space were cut at it.", &JONAS, 12 * DAY + 2 * HOUR, &[]);
+    ], "Fix status parsing of renamed files", "Rename records carry a similarity score before the path, so they have nine fields, not eight. Found by renaming a file to final final.rs.", &JONAS, 12 * DAY + 2 * HOUR, &[]);
     let c8 = r.commit_ops(now, Some(&c7), &[
         Add("apps/desktop/src/toolbar.rs", include_str!("demo/graft/toolbar.rs.txt")),
         Edit("apps/desktop/src/main.rs", &[("mod old_toolbar;\n", ""), ("mod theme;\n", "mod theme;\nmod toolbar;\n"), (".child(old_toolbar::view(s, &t))", ".child(toolbar::view(s, &t))")]),
-    ], "Move the toolbar into its own module at Desktop's segment widths", "", &ALEX, 11 * DAY + 5 * HOUR, &[]);
+        Edit(OLD_TOOLBAR_PATH, &[(OLD_TOOLBAR_DOC, OLD_TOOLBAR_RETIRED)]),
+    ], "Move the toolbar into its own module", "old_toolbar.rs stays for now. Nothing uses it.", &ALEX, 11 * DAY + 5 * HOUR, &[]);
     let c9 = r.commit_ops(now, Some(&c8), &[
         Add("apps/desktop/src/history.rs", include_str!("demo/graft/history.rs.txt")),
         Edit("apps/desktop/src/main.rs", &[("mod diff_view;", "mod diff_view;\nmod history;")]),
-    ], "Show the branch's history with relative dates", "", &PRIYA, 9 * DAY + 7 * HOUR, &[]);
+    ], "Show history with relative dates", "\"3 days ago\" is easier to read than a timestamp, and harder to argue with.", &PRIYA, 9 * DAY + 7 * HOUR, &[]);
     let c10 = r.commit_ops(now, Some(&c9), &[
-        Edit("apps/desktop/src/theme.rs", THEME_DIFF_COLOURS),
-    ], "Primer diff colours for added, removed and hunk rows", "", &SAM, 7 * DAY + 2 * HOUR, &[]);
+        Edit("crates/git-core/src/diff.rs", &[(DIFF_TODO, DIFF_TODO_TODO)]),
+    ], "Add a TODO to remove the TODO", "So it does not get forgotten.", &JONAS, 8 * DAY + 2 * HOUR, &[]);
     let c11 = r.commit_ops(now, Some(&c10), &[
-        Edit("Cargo.toml", &[("version = \"0.1.0\"", "version = \"0.2.0-beta\"")]),
-        Edit("README.md", &[(README_STATUS, README_STATUS_BETA)]),
-    ], "Release 0.2.0-beta", "Bumps the version and says in the README what works.", &ALEX, 6 * DAY + HOUR, &[]);
+        Edit("apps/desktop/src/theme.rs", THEME_DIFF_COLOURS),
+    ], "Diff colours that look like diff colours", "", &SAM, 7 * DAY + 2 * HOUR, &[]);
     let c12 = r.commit_ops(now, Some(&c11), &[
-        Edit("crates/git-core/src/diff.rs", &[("    for raw_line in raw.lines() {", "    for raw_line in raw.lines().map(|line| line.trim_end_matches('\\r')) {")]),
-    ], "Strip carriage returns when parsing diffs from Windows checkouts", "", &JONAS, 4 * DAY + 3 * HOUR, &[]);
-    let f1 = r.commit_ops(now, Some(&c12), &[
+        Delete(OLD_TOOLBAR_PATH),
+    ], "Remove old_toolbar.rs, nothing uses it", "", &SAM, 6 * DAY + 6 * HOUR, &[]);
+    let revert_body = format!("This reverts commit {c12}.\n\nThe headless visual diff gate renders it as its baseline. Load-bearing after all.");
+    let c13 = r.commit_ops(now, Some(&c12), &[], "Revert \"Remove old_toolbar.rs, nothing uses it\"", &revert_body, &SAM, 6 * DAY + 4 * HOUR, &[]);
+    // A revert puts back exactly what the removal took.
+    if let (Some(content), Some(revert)) = (r.tree_at(Some(&c11)).get(OLD_TOOLBAR_PATH).cloned(), r.commits.get_mut(&c13)) {
+        revert.tree.insert(OLD_TOOLBAR_PATH.into(), content);
+    }
+    let c14 = r.commit_ops(now, Some(&c13), &[
+        Edit("Cargo.toml", &[("version = \"0.1.0\"", "version = \"0.2.0-beta.2\"")]),
+        Edit("README.md", &[(README_STATUS, README_STATUS_BETA)]),
+    ], "Release 0.2.0-beta.2", "beta.1 was tagged on the wrong commit, and tags are forever.", &ALEX, 6 * DAY + HOUR, &[]);
+    let c15 = r.commit_ops(now, Some(&c14), &[
+        Edit("crates/git-core/src/diff.rs", &[("    for raw_line in raw.lines() {", "    for raw_line in raw.replace('\\r', \"\").lines() {")]),
+    ], "Strip carriage returns from diffs", "Patches from CRLF checkouts parsed every line as context.", &JONAS, 4 * DAY + 5 * HOUR, &[]);
+    let c16 = r.commit_ops(now, Some(&c15), &[
+        Edit("crates/git-core/src/diff.rs", &[("    for raw_line in raw.replace('\\r', \"\").lines() {", "    for raw_line in raw.lines().map(|line| line.trim_end_matches('\\r')) {")]),
+    ], "Fix the fix: strip only the carriage return at the end", "A carriage return in the middle of a line is someone's business, not ours.", &JONAS, 4 * DAY + 3 * HOUR, &[]);
+    let f1 = r.commit_ops(now, Some(&c16), &[
         Edit("crates/git-core/src/branch_ops.rs", BRANCH_OPS_WORKTREES),
         Edit("crates/git-core/src/model.rs", &[(MODEL_STATUS_END, MODEL_WORKTREE)]),
         Edit("apps/desktop/src/toolbar.rs", TOOLBAR_WORKTREE),
-    ], "Wire git worktree list, create, rename and lock in toolbar", "", &ALEX, 2 * DAY + 4 * HOUR, &[]);
+    ], "Wire git worktree list, create, rename and lock", "", &ALEX, 2 * DAY + 4 * HOUR, &[]);
     let f2 = r.commit_ops(now, Some(&f1), &[
         Edit("crates/git-core/src/diff.rs", DIFF_WORD_HIGHLIGHTS),
         Edit("crates/git-core/Cargo.toml", &[("serde.workspace = true\n", "serde.workspace = true\nsimilar = \"3\"\n")]),
         Edit("apps/desktop/src/diff_view.rs", DIFF_VIEW_SPANS),
-    ], "Add word-level intra-line diff highlights in virtual rows", "Computes UTF-8 byte ranges with similar::TextDiff::from_words so the words that changed stand out inside syntax-coloured lines.", &ALEX, 5 * HOUR, &[&SAM]);
+    ], "Highlight the words that changed inside a line", "similar::TextDiff::from_words finds them, so a one-character fix no longer looks like a rewrite.", &ALEX, 5 * HOUR, &[&SAM]);
     let f3 = r.commit_ops(now, Some(&f2), &[
         Edit("apps/desktop/src/diff_view.rs", DIFF_VIEW_GUTTER),
         Edit("crates/git-core/src/model.rs", &[(MODEL_STATUS_ANCHOR, MODEL_SELECTION)]),
-    ], "Select diff lines by dragging across the gutter", "", &ALEX, 35 * MINUTE, &[]);
-    let w1 = r.commit_ops(now, Some(&c11), &[
+    ], "Select diff lines by dragging across the gutter", "Click a line number, drag, let go: the thing everyone tried first now works.", &ALEX, 35 * MINUTE, &[]);
+    let w1 = r.commit_ops(now, Some(&c14), &[
         Edit("crates/git-core/src/diff.rs", DIFF_CRLF),
-    ], "Normalize CRLF line endings before parsing a patch", "Windows checkouts with core.autocrlf hand back CRLF patches.", &JONAS, 3 * DAY + 5 * HOUR, &[]);
-    let s1 = r.commit_ops(now, Some(&c10), &[
+    ], "It was not the cache", "Normalize CRLF line endings before parsing a patch. The branch name was a hypothesis.", &JONAS, 3 * DAY + 5 * HOUR, &[]);
+    let s1 = r.commit_ops(now, Some(&c11), &[
         Add("apps/desktop/src/image_diff.rs", include_str!("demo/graft/image_diff.rs.txt")),
         Edit("apps/desktop/src/main.rs", &[("mod icons;\n", "mod icons;\nmod image_diff;\n")]),
     ], "Add 2-up and swipe image diffs", "", &SAM, 3 * DAY + HOUR, &[]);
     let s2 = r.commit_ops(now, Some(&s1), &[
         Edit("apps/desktop/src/image_diff.rs", IMAGE_DIFF_MODES),
-    ], "Onion skin and difference modes for image diffs", "", &SAM, 2 * DAY + 6 * HOUR, &[]);
-    let p1 = r.commit_ops(now, Some(&c11), &[
+    ], "Add onion skin and difference modes", "Difference mode shows exactly what changed, which is rarely what you meant to change.", &SAM, 2 * DAY + 6 * HOUR, &[]);
+    let p1 = r.commit_ops(now, Some(&c14), &[
         Add("apps/desktop/src/layout.rs", include_str!("demo/graft/layout.rs.txt")),
         Edit("apps/desktop/src/main.rs", &[("mod history;\n", "mod history;\nmod layout;\n")]),
-    ], "Remember the sidebar width per repository", "", &PRIYA, DAY + 3 * HOUR, &[]);
+    ], "Remember the sidebar width per repository", "It went back to 260 points on every launch.", &PRIYA, DAY + 3 * HOUR, &[]);
     let stash_base = f1.clone();
 
     for (name, tip, upstream) in [
-        ("main", &c12, Some("origin/main")),
+        ("main", &c16, Some("origin/main")),
         ("feat/virtual-diff-gutter", &f3, Some("origin/feat/virtual-diff-gutter")),
-        ("feat/sidebar-width", &p1, Some("origin/feat/sidebar-width")),
-        ("fix/windows-crlf", &w1, None),
+        ("feat/remember-sidebar-width", &p1, Some("origin/feat/remember-sidebar-width")),
+        ("fix/it-was-the-cache", &w1, None),
     ] {
         r.branches.insert(name.into(), tip.clone());
         if let Some(upstream) = upstream {
             r.upstreams.insert(name.into(), upstream.into());
         }
     }
-    for (name, tip) in [("origin/main", &c12), ("origin/feat/virtual-diff-gutter", &f1), ("origin/feat/image-swipe", &s2), ("origin/feat/sidebar-width", &p1)] {
+    for (name, tip) in [("origin/main", &c16), ("origin/feat/virtual-diff-gutter", &f1), ("origin/feat/compare-images", &s2), ("origin/feat/remember-sidebar-width", &p1)] {
         r.remotes.insert(name.into(), tip.clone());
     }
-    r.tags = vec![("v0.1.0".into(), c5), ("v0.2.0-beta".into(), c11)];
+    r.tags = vec![("v0.1.0".into(), c5), ("v0.2.0-beta.2".into(), c14)];
 
     let mut stash = r.tree_at(Some(&stash_base));
     apply(&mut stash, &[Edit("apps/desktop/src/theme.rs", THEME_STASH)]);
-    r.stashes.push(DemoStash { branch: "feat/virtual-diff-gutter".into(), time: now - DAY - 2 * HOUR, base: stash_base, tree: stash });
+    r.stashes.push(DemoStash {
+        branch: "feat/virtual-diff-gutter".into(),
+        message: "Colours I am not ready to talk about".into(),
+        time: now - DAY - 2 * HOUR,
+        base: stash_base,
+        tree: stash,
+    });
 
     r.checkout("/Users/alex/dev/graft", "feat/virtual-diff-gutter", &[
         Edit("apps/desktop/src/diff_view.rs", DIFF_VIEW_WORK),
         Edit("crates/git-core/src/diff.rs", DIFF_WORK),
         Add("crates/git-core/src/worktree.rs", include_str!("demo/graft/worktree.rs.txt")),
-        Delete("apps/desktop/src/old_toolbar.rs"),
+        Delete(OLD_TOOLBAR_PATH),
         Rename("apps/desktop/src/popovers.rs", "apps/desktop/src/foldouts.rs", FOLDOUTS_RENAME),
     ], None);
-    r.checkout("/Users/alex/dev/graft-hotfix", "fix/windows-crlf", &[], Some(Some("release verification".into())));
+    r.checkout("/Users/alex/dev/graft-just-in-case", "fix/it-was-the-cache", &[], Some(Some("do not touch, it builds".into())));
 
     r.pulls = graft_pulls(&r);
     r
 }
-
 fn check(id: u64, name: &str, status: CheckStatus, conclusion: Option<&str>, secs: Option<u64>) -> CheckRun {
     CheckRun {
         id,
@@ -851,8 +875,8 @@ fn graft_pulls(r: &DemoRepo) -> Vec<PullRequest> {
     vec![
         PullRequest {
             number: 42,
-            title: "Add interactive line- and hunk-level partial staging in the virtual diff".into(),
-            body: "Click or drag across the gutter to pick lines; the commit stages only those.".into(),
+            title: "Make the diff viewer about 4% more diff".into(),
+            body: "Pick lines from the gutter, see which words changed, and colours that mean something. The 4% is by eye.".into(),
             author_login: ALEX.login.into(),
             head_ref: "feat/virtual-diff-gutter".into(),
             head_sha: tip("origin/feat/virtual-diff-gutter"),
@@ -870,11 +894,11 @@ fn graft_pulls(r: &DemoRepo) -> Vec<PullRequest> {
         },
         PullRequest {
             number: 41,
-            title: "Image diff swipe, onion skin and difference modes".into(),
-            body: "Adds GitHub Desktop's four image comparison modes.".into(),
+            title: "Compare images without squinting".into(),
+            body: "Two-up, swipe, onion skin and difference, for the times one pixel moved.".into(),
             author_login: SAM.login.into(),
-            head_ref: "feat/image-swipe".into(),
-            head_sha: tip("origin/feat/image-swipe"),
+            head_ref: "feat/compare-images".into(),
+            head_sha: tip("origin/feat/compare-images"),
             head_repo_clone_url: None,
             base_ref: "main".into(),
             draft: true,
@@ -888,11 +912,11 @@ fn graft_pulls(r: &DemoRepo) -> Vec<PullRequest> {
         },
         PullRequest {
             number: 39,
-            title: "Remember the sidebar width per repository".into(),
-            body: "Stores each repository's sidebar width with its other preferences.".into(),
+            title: "Teach the sidebar to remember how wide it was".into(),
+            body: "It went back to 260 points on every launch. 260 is a fine number, just not everyone's.".into(),
             author_login: PRIYA.login.into(),
-            head_ref: "feat/sidebar-width".into(),
-            head_sha: tip("origin/feat/sidebar-width"),
+            head_ref: "feat/remember-sidebar-width".into(),
+            head_sha: tip("origin/feat/remember-sidebar-width"),
             head_repo_clone_url: None,
             base_ref: "main".into(),
             draft: false,
@@ -908,73 +932,73 @@ fn graft_pulls(r: &DemoRepo) -> Vec<PullRequest> {
     ]
 }
 
-fn rune_repo(now: i64) -> DemoRepo {
+/// A small tool, three commits behind its remote: the other laptop got there first.
+fn weekend_project(now: i64) -> DemoRepo {
     use Op::*;
-    let mut r = DemoRepo::new(github_repo("anomalyco", "rune", "/Users/alex/dev/rune", "dev", false, now - 3 * HOUR, now - 3 * HOUR), &ALEX);
+    let mut r = DemoRepo::new(github_repo("alexchen", "weekend-project", "/Users/alex/dev/weekend-project", "main", false, now - 3 * HOUR, now - 3 * HOUR), &ALEX);
     let r1 = r.commit_ops(now, None, &[
-        Add("README.md", RUNE_README),
-        Add("Cargo.toml", RUNE_CARGO),
-        Add("crates/rune/src/lib.rs", RUNE_LIB),
-        Add("CHANGELOG.md", RUNE_CHANGELOG),
-    ], "Import Rune's core, text and GPU crates", "", &MARA, 41 * DAY, &[]);
+        Add("README.md", WEEKEND_README),
+        Add("Cargo.toml", WEEKEND_CARGO),
+        Add("src/main.rs", WEEKEND_MAIN),
+    ], "Start a weekend project", "Should take a weekend.", &ALEX, 41 * DAY, &[]);
     let r2 = r.commit_ops(now, Some(&r1), &[
-        Add("examples/hello/src/main.rs", RUNE_HELLO),
-        Edit("Cargo.toml", &[("    \"crates/rune\",\n", "    \"crates/rune\",\n    \"examples/hello\",\n")]),
-    ], "Add the hello example", "", &MARA, 33 * DAY, &[]);
+        Add("config.toml", WEEKEND_CONFIG),
+    ], "Add a config file", "For the one setting.", &ALEX, 33 * DAY, &[]);
     let r3 = r.commit_ops(now, Some(&r2), &[
-        Edit("crates/rune/src/lib.rs", &[("pub mod text;\n", "pub mod text;\npub mod time;\n")]),
-    ], "Add rune::time::Instant for the web target", "std's Instant panics in wasm32-unknown-unknown.", &TOMAS, 19 * DAY, &[]);
+        Add("src/plugins.rs", WEEKEND_PLUGINS),
+        Edit("src/main.rs", &[("use std::path::Path;\n", "mod plugins;\n\nuse std::path::Path;\n")]),
+    ], "Add a plugin system for the config file", "", &ALEX, 26 * DAY, &[]);
     let r4 = r.commit_ops(now, Some(&r3), &[
-        Edit("CHANGELOG.md", &[("## Unreleased\n", "## Unreleased\n\n- `rune::time::Instant`, which works in the browser too.\n")]),
-    ], "Changelog for the web target", "", &TOMAS, 12 * DAY, &[]);
+        Delete("src/plugins.rs"),
+        Edit("src/main.rs", &[("mod plugins;\n\nuse std::path::Path;\n", "use std::path::Path;\n")]),
+    ], "Remove the plugin system", "It was a weekend project.", &ALEX, 19 * DAY, &[]);
     let r5 = r.commit_ops(now, Some(&r4), &[
-        Edit("crates/rune/src/lib.rs", &[("pub mod time;\n", "pub mod time;\npub mod zoom;\n")]),
-    ], "Cx::zoom lays a view out at another size", "", &MARA, 2 * DAY, &[]);
+        Edit("src/main.rs", &[("            println!(\"would rename {}\", path.display());\n", "            // Nothing in the picture to go on yet, so the date will have to do.\n            println!(\"would rename {} by date\", path.display());\n")]),
+    ], "Fall back to the date when there is nothing to go on", "", &ALEX, 2 * DAY, &[]);
     let r6 = r.commit_ops(now, Some(&r5), &[
-        Edit("CHANGELOG.md", &[("## Unreleased\n", "## Unreleased\n\n- `Cx::zoom`, to lay a view out at another size and draw it scaled.\n")]),
-    ], "Changelog for Cx::zoom", "", &MARA, 2 * DAY - HOUR, &[]);
+        Edit("README.md", &[("Nearly done.\n", "Nearly done. Fifth weekend.\n")]),
+    ], "README: status", "", &ALEX, 2 * DAY - HOUR, &[]);
     let r7 = r.commit_ops(now, Some(&r6), &[
-        Edit("README.md", &[("## Examples\n", "## Examples\n\nRun one in the browser with `scripts/web-build.sh web-hello`.\n")]),
-    ], "README: building an example for the web", "", &TOMAS, 20 * HOUR, &[]);
-    r.branches.insert("dev".into(), r4.clone());
-    r.upstreams.insert("dev".into(), "origin/dev".into());
-    r.remotes.insert("origin/dev".into(), r7);
-    r.tags = vec![("v0.4.0".into(), r2)];
-    r.checkout("/Users/alex/dev/rune", "dev", &[], None);
+        Edit("config.toml", &[("dry_run = true\n", "dry_run = false\n")]),
+    ], "Commit from the other laptop", "No idea what this is. Pulling it anyway.", &ALEX, 20 * HOUR, &[]);
+    r.branches.insert("main".into(), r4.clone());
+    r.upstreams.insert("main".into(), "origin/main".into());
+    r.remotes.insert("origin/main".into(), r7);
+    r.tags = vec![("v0.1.0-saturday".into(), r2)];
+    r.checkout("/Users/alex/dev/weekend-project", "main", &[], None);
     r
 }
 
 fn dotfiles(now: i64) -> DemoRepo {
     use Op::*;
-    let mut r = DemoRepo::new(github_repo("alexchen", "dotfiles", "/Users/alex/dotfiles", "main", true, now - 5 * DAY, now - 5 * DAY), &ALEX);
-    let d1 = r.commit_ops(now, None, &[Add(".zshrc", ZSHRC), Add(".gitconfig", GITCONFIG)], "zsh and git config", "", &ALEX, 90 * DAY, &[]);
-    let d2 = r.commit_ops(now, Some(&d1), &[Edit(".gitconfig", &[("[pull]\n\trebase = false\n", "[pull]\n\trebase = true\n")])], "Pull with rebase by default", "", &ALEX, 31 * DAY, &[]);
-    let d3 = r.commit_ops(now, Some(&d2), &[Edit(".zshrc", &[("alias gs='git status -sb'\n", "alias gs='git status -sb'\nalias gw='git worktree list'\n")])], "Alias for git worktree list", "", &ALEX, 5 * DAY, &[]);
+    let mut r = DemoRepo::new(github_repo("alexchen", "new-dotfiles", "/Users/alex/new-dotfiles", "main", true, now - 5 * DAY, now - 5 * DAY), &ALEX);
+    let d1 = r.commit_ops(now, None, &[Add(".zshrc", ZSHRC), Add(".gitconfig", GITCONFIG)], "Start over", "The old ones are in old-dotfiles. Do not look in old-dotfiles.", &ALEX, 90 * DAY, &[]);
+    let d2 = r.commit_ops(now, Some(&d1), &[Edit(".gitconfig", &[("[pull]\n\trebase = false\n", "[pull]\n\trebase = true\n")])], "Pull with rebase by default", "After the incident.", &ALEX, 31 * DAY, &[]);
+    let d3 = r.commit_ops(now, Some(&d2), &[Edit(".zshrc", &[("alias gs='git status -sb'\n", "alias gs='git status -sb'\nalias s='gs'\n")])], "Add an alias for the alias", "", &ALEX, 5 * DAY, &[]);
     r.branches.insert("main".into(), d3.clone());
     r.upstreams.insert("main".into(), "origin/main".into());
     r.remotes.insert("origin/main".into(), d3);
-    r.checkout("/Users/alex/dotfiles", "main", &[], None);
+    r.checkout("/Users/alex/new-dotfiles", "main", &[], None);
     r
 }
 
-fn sandbox(now: i64) -> DemoRepo {
+fn rebase_practice(now: i64) -> DemoRepo {
     use Op::*;
-    let mut meta = github_repo("local", "sandbox", "/Users/alex/dev/sandbox", "main", true, now - 26 * HOUR, now);
+    let mut meta = github_repo("local", "rebase-practice", "/Users/alex/dev/rebase-practice", "main", true, now - 26 * HOUR, now);
     meta.host = RepoHost::Other;
     meta.remote_url = None;
     meta.last_fetched_epoch = None;
     meta.fork_behavior = ForkBehavior::ForMyOwnPurposes;
     let mut r = DemoRepo::new(meta, &ALEX);
-    let b1 = r.commit_ops(now, None, &[Add("notes.md", SANDBOX_NOTES), Add("src/main.rs", SANDBOX_MAIN)], "Start a sandbox for trying out rebase flows", "", &ALEX, 3 * DAY, &[]);
-    let b2 = r.commit_ops(now, Some(&b1), &[Edit("src/main.rs", &[("    println!(\"hello\");\n", "    println!(\"hello from the sandbox\");\n")])], "Say where hello comes from", "", &ALEX, 2 * DAY, &[]);
+    let b1 = r.commit_ops(now, None, &[Add("notes.md", PRACTICE_NOTES), Add("src/main.rs", PRACTICE_MAIN)], "Make a repository to practise rebasing in", "So the real one survives.", &ALEX, 3 * DAY, &[]);
+    let b2 = r.commit_ops(now, Some(&b1), &[Edit("src/main.rs", &[("    println!(\"hello\");\n", "    println!(\"hello from the practice repository\");\n")])], "Make hello more specific", "", &ALEX, 2 * DAY, &[]);
     r.branches.insert("main".into(), b2);
-    r.checkout("/Users/alex/dev/sandbox", "main", &[
+    r.checkout("/Users/alex/dev/rebase-practice", "main", &[
         Edit("notes.md", &[("- [ ] interactive rebase: reorder two commits\n", "- [x] interactive rebase: reorder two commits\n- [ ] squash three commits into one from History\n")]),
-        Add("scratch.rs", SANDBOX_SCRATCH),
+        Add("scratch.rs", PRACTICE_SCRATCH),
     ], None);
     r
 }
-
 fn account() -> GitAccount {
     GitAccount {
         id: "8412093".into(),
@@ -1005,12 +1029,11 @@ fn shells() -> Vec<ExternalShell> {
 pub(crate) fn remote_repos() -> Vec<RemoteRepoInfo> {
     [
         ("R44VC0RP", "graft", "A Git client in the shape of GitHub Desktop.", false, "main"),
-        ("anomalyco", "rune", "A Rust UI framework with its own GPU renderer.", false, "dev"),
-        ("alexchen", "dotfiles", "zsh, git and editor settings.", true, "main"),
-        ("alexchen", "advent-of-code-2026", "Solutions in Rust, one crate per day.", false, "main"),
-        ("alexchen", "trail-notes", "Notes from long walks, as Markdown.", true, "main"),
-    ]
-    .into_iter()
+        ("alexchen", "weekend-project", "Renames screenshots after what is in them. Started on a Saturday.", false, "main"),
+        ("alexchen", "new-dotfiles", "zsh, git and editor settings.", true, "main"),
+        ("alexchen", "old-dotfiles", "Archived. See new-dotfiles.", true, "main"),
+        ("alexchen", "advent-of-code-2026", "Solutions in Rust, one crate per day. Most days.", false, "main"),
+    ]    .into_iter()
     .map(|(owner, name, description, private, branch)| RemoteRepoInfo {
         full_name: format!("{owner}/{name}"),
         owner: owner.into(),
@@ -1033,7 +1056,7 @@ pub(crate) fn autocomplete() -> Vec<AutocompleteItem> {
         .map(|p| AutocompleteItem { key: format!("@{}", p.login), label: format!("@{}", p.login), subtitle: p.name.into(), insert_text: format!("@{}", p.login), is_issue: false })
         .collect();
     items.extend(
-        [(37, "Diff gutter loses its selection after a refresh"), (35, "Split view scroll drifts on long files"), (31, "Worktree foldout hides locked worktrees")]
+        [(37, "Diff gutter forgets the selection when you look away"), (35, "Split view scrolls one side a little further than the other"), (31, "Locked worktrees are hidden, which is one way to lock them")]
             .into_iter()
             .map(|(n, title)| AutocompleteItem { key: format!("#{n}"), label: format!("#{n}"), subtitle: title.into(), insert_text: format!("#{n}"), is_issue: true }),
     );
@@ -1043,8 +1066,14 @@ pub(crate) fn autocomplete() -> Vec<AutocompleteItem> {
 const ICONS: &str = "//! The Octicons the toolbar and lists draw, as Rune icons.\n\npub use rune_theme_opencode::icons::{ARROW_UP, GIT_BRANCH, REPO, SYNC, WORKTREE};\n";
 
 const README_STATUS: &str = "Early. Changes, History and the branch list work; push and pull shell out to `git`.\n";
-const README_STATUS_BETA: &str = "Preview (0.2.0-beta). Changes, History, branches and diffs work; push, pull and fetch shell\nout to `git`.\n\n## Keyboard\n\n- ⌘1 and ⌘2 switch between Changes and History\n- ⌘B opens the branch list, ⌘T the repository list\n- ⌘Enter commits\n";
+const README_STATUS_BETA: &str = "Preview (0.2.0-beta.2). Changes, History, branches and diffs work; push, pull and fetch shell\nout to `git`.\n\n## Known issues\n\nNone known, which is not the same as none.\n\n## Keyboard\n\n- ⌘1 and ⌘2 switch between Changes and History\n- ⌘B opens the branch list, ⌘T the repository list\n- ⌘Enter commits\n";
 
+const OLD_TOOLBAR_PATH: &str = "apps/desktop/src/old_toolbar.rs";
+const OLD_TOOLBAR_DOC: &str = "//! The toolbar along the top of the window: the repository, the branch and the sync button.\n";
+const OLD_TOOLBAR_RETIRED: &str = "//! The toolbar along the top of the window: the repository, the branch and the sync button.\n//!\n//! Replaced by toolbar.rs. Safe to delete.\n";
+
+const DIFF_TODO: &str = "            // TODO: handle \"\\ No newline at end of file\" instead of skipping it.\n";
+const DIFF_TODO_TODO: &str = "            // TODO: handle \"\\ No newline at end of file\" instead of skipping it.\n            // TODO: remove the TODO above once it is done.\n";
 const MODEL_STATUS_ANCHOR: &str = "#[derive(Clone, Debug, Default)]\npub struct WorkingTreeStatus {";
 const MODEL_BRANCH: &str = "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub enum BranchKind {\n    Local,\n    Remote,\n}\n\n#[derive(Clone, Debug)]\npub struct Branch {\n    pub name: String,\n    pub short_name: String,\n    pub kind: BranchKind,\n    pub upstream: Option<String>,\n    pub tip_sha: String,\n    pub tip_timestamp: i64,\n    pub is_head: bool,\n    pub is_default: bool,\n}\n\n#[derive(Clone, Debug, Default)]\npub struct WorkingTreeStatus {";
 const MODEL_SELECTION: &str = "/// Which of a file's diff lines the next commit takes, by flat index.\n#[derive(Clone, Debug, PartialEq, Eq)]\npub enum LineSelection {\n    All,\n    None,\n    Partial(std::collections::BTreeSet<usize>),\n}\n\nimpl LineSelection {\n    pub fn is_line_selected(&self, flat_index: usize) -> bool {\n        match self {\n            Self::All => true,\n            Self::None => false,\n            Self::Partial(lines) => lines.contains(&flat_index),\n        }\n    }\n}\n\n#[derive(Clone, Debug, Default)]\npub struct WorkingTreeStatus {";
@@ -1057,7 +1086,7 @@ const THEME_DIFF_COLOURS: &[(&str, &str)] = &[
     ("            danger_bg: Color::hex(0xffebe9),\n", "            danger_bg: Color::hex(0xffebe9),\n            diff_add_bg: Color::hex(0xe6ffec),\n            diff_del_bg: Color::hex(0xffebe9),\n            diff_hunk_bg: Color::hex(0xddf4ff),\n            diff_bg: Color::hex(0xffffff),\n"),
 ];
 const THEME_STASH: &[(&str, &str)] = &[
-    ("    pub diff_bg: Color,\n}", "    pub diff_bg: Color,\n    /// The band a gutter drag paints over the lines it will select.\n    pub gutter_drag: Color,\n}"),
+    ("    pub diff_bg: Color,\n}", "    pub diff_bg: Color,\n    /// The band a gutter drag paints over the lines it will select. Third blue this week.\n    pub gutter_drag: Color,\n}"),
     ("            diff_add_bg: Color::hex(0x0f2a1c),\n", "            diff_add_bg: Color::hex(0x103322),\n            gutter_drag: Color::hex(0x1f6feb).alpha(0.35),\n"),
     ("            diff_add_bg: Color::hex(0xe6ffec),\n", "            diff_add_bg: Color::hex(0xdafbe1),\n            gutter_drag: Color::hex(0x0969da).alpha(0.2),\n"),
 ];
@@ -1087,7 +1116,7 @@ const DIFF_VIEW_GUTTER: &[(&str, &str)] = &[
     ("pub fn pane(hunks: &[DiffHunk], t: &GitTheme) -> El {", "pub fn pane(hunks: &[DiffHunk], selection: &LineSelection, t: &GitTheme) -> El {"),
     ("            rows = rows.child(render_diff_row(t, line, false));", "            let selected = selection.is_line_selected(line.flat_index);\n            rows = rows.child(render_diff_row(t, line, selected));"),
     ("    let gutter = row()\n", "    let gutter = row()\n        .on_drag(gutter_drag(line.flat_index))\n"),
-    ("/// The spans a diff line draws with", "/// Dragging down the gutter sets every line it crosses to the state of the first one, as\n/// GitHub Desktop's gutter does.\nfn gutter_drag(flat_index: usize) -> impl Fn(&mut AppState, &mut Drag) + 'static {\n    move |s: &mut AppState, drag: &mut Drag| match drag.phase {\n        Phase::Down => s.begin_gutter_drag(flat_index),\n        Phase::Move => s.extend_gutter_drag(drag.y),\n        Phase::Up => s.end_gutter_drag(),\n    }\n}\n\n/// The spans a diff line draws with"),
+    ("/// The spans a diff line draws with", "/// Dragging down the gutter sets every line it crosses to the state of the first one. It is\n/// the first thing everyone tries, so it had better work.\nfn gutter_drag(flat_index: usize) -> impl Fn(&mut AppState, &mut Drag) + 'static {\n    move |s: &mut AppState, drag: &mut Drag| match drag.phase {\n        Phase::Down => s.begin_gutter_drag(flat_index),\n        Phase::Move => s.extend_gutter_drag(drag.y),\n        Phase::Up => s.end_gutter_drag(),\n    }\n}\n\n/// The spans a diff line draws with"),
 ];
 const DIFF_VIEW_WORK: &[(&str, &str)] = &[
     ("use rune::{Drag, El, Phase, Span, col, row, text};", "use rune::{Drag, El, Phase, Span, col, rich, row, text};"),
@@ -1110,7 +1139,7 @@ const DIFF_CRLF: &[(&str, &str)] = &[
     ("pub fn parse_unified_diff(raw: &str) -> Vec<DiffHunk> {\n", "pub fn parse_unified_diff(raw: &str) -> Vec<DiffHunk> {\n    // Windows checkouts with core.autocrlf hand back CRLF patches.\n    let raw = raw.replace(\"\\r\\n\", \"\\n\");\n"),
 ];
 const FOLDOUTS_RENAME: &[(&str, &str)] = &[
-    ("//! The popovers that hang from the toolbar: the branch list with its filter.", "//! The foldouts that hang from the toolbar, as GitHub Desktop calls them: the branch list with\n//! its filter."),
+    ("//! The popovers that hang from the toolbar: the branch list with its filter.", "//! The foldouts that hang from the toolbar: the branch list with its filter. They were\n//! popovers until we looked up what they are called."),
     ("pub const POPOVER_W: f32 = 365.0;", "pub const FOLDOUT_W: f32 = 365.0;"),
     ("pub fn branch_popover(", "pub fn branch_foldout("),
     ("        .key(\"branch-popover\")\n        .w(POPOVER_W)", "        .key(\"branch-foldout\")\n        .w(FOLDOUT_W)"),
@@ -1121,13 +1150,13 @@ const IMAGE_DIFF_MODES: &[(&str, &str)] = &[
     ("fn labelled(", "/// Each pixel's absolute difference, so unchanged areas go black.\nfn difference(previous: &Pixels, current: &Pixels) -> Pixels {\n    let bytes = previous.rgba().iter().zip(current.rgba()).map(|(a, b)| a.abs_diff(*b)).collect();\n    Pixels::new(current.width(), current.height(), bytes)\n}\n\nfn labelled("),
 ];
 
-const RUNE_README: &str = "# Rune\n\nA Rust UI framework with its own GPU renderer: one view function, laid out and drawn the\nsame on macOS, Windows, Linux and the web.\n\n## Examples\n\n    cargo run -p hello\n";
-const RUNE_CARGO: &str = "[workspace]\nresolver = \"3\"\nmembers = [\n    \"crates/rune\",\n]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"MIT\"\n";
-const RUNE_LIB: &str = "//! Rune: views as functions of state, laid out and drawn on the GPU.\n\npub mod el;\npub mod layout;\npub mod paint;\npub mod text;\n\npub use el::{El, col, el, row, text};\n";
-const RUNE_CHANGELOG: &str = "# Changelog\n\n## Unreleased\n\n## 0.4.0\n\n- Text shaping caches runs per frame.\n- `El::scroll_y` keeps momentum on trackpads.\n";
-const RUNE_HELLO: &str = "use rune::{AppSpec, El, col, text};\n\nfn view(_: &(), _: &mut rune::Cx<()>) -> El {\n    col().center().child(text(\"Hello, Rune\"))\n}\n\nfn main() {\n    rune::run(AppSpec::new(\"Hello\", (480.0, 320.0), || (), view));\n}\n";
+const WEEKEND_README: &str = "# weekend-project\n\nRenames screenshots after what is in them. Started on a Saturday.\n\n## Status\n\nNearly done.\n";
+const WEEKEND_CARGO: &str = "[package]\nname = \"weekend-project\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n";
+const WEEKEND_MAIN: &str = "//! Renames screenshots after what is in them.\n\nuse std::path::Path;\n\nfn main() {\n    let dir = std::env::args().nth(1).unwrap_or_else(|| \".\".into());\n    for entry in std::fs::read_dir(&dir).expect(\"a folder of screenshots\") {\n        let path = entry.expect(\"a readable entry\").path();\n        if is_screenshot(&path) {\n            println!(\"would rename {}\", path.display());\n        }\n    }\n}\n\nfn is_screenshot(path: &Path) -> bool {\n    path.extension().is_some_and(|ext| ext == \"png\")\n}\n";
+const WEEKEND_CONFIG: &str = "# The one setting.\ndry_run = true\n";
+const WEEKEND_PLUGINS: &str = "//! Plugins, so the config file can be extended.\n\npub trait Plugin {\n    fn name(&self) -> &str;\n    fn rename(&self, file_name: &str) -> Option<String>;\n}\n\npub fn load_all() -> Vec<Box<dyn Plugin>> {\n    Vec::new()\n}\n";
 const ZSHRC: &str = "export EDITOR=\"code --wait\"\nexport PATH=\"$HOME/.cargo/bin:$PATH\"\n\nalias gs='git status -sb'\nalias gl='git log --oneline --graph -20'\n\nsetopt autocd histignoredups\n";
 const GITCONFIG: &str = "[user]\n\tname = Alex Chen\n\temail = alex@example.com\n[init]\n\tdefaultBranch = main\n[pull]\n\trebase = false\n[push]\n\tautoSetupRemote = true\n";
-const SANDBOX_NOTES: &str = "# Sandbox\n\nA throwaway repository for trying Git flows before doing them for real.\n\n- [x] cherry-pick a commit onto another branch\n- [ ] interactive rebase: reorder two commits\n";
-const SANDBOX_MAIN: &str = "fn main() {\n    println!(\"hello\");\n}\n";
-const SANDBOX_SCRATCH: &str = "// Scratch: three commits to squash.\nconst STEPS: [&str; 3] = [\"one\", \"two\", \"three\"];\n";
+const PRACTICE_NOTES: &str = "# Rebase practice\n\nTry it here first. Then try it there.\n\n- [x] cherry-pick a commit onto another branch\n- [ ] interactive rebase: reorder two commits\n";
+const PRACTICE_MAIN: &str = "fn main() {\n    println!(\"hello\");\n}\n";
+const PRACTICE_SCRATCH: &str = "// Three commits to squash, once I feel brave.\nconst STEPS: [&str; 3] = [\"one\", \"two\", \"three\"];\n";

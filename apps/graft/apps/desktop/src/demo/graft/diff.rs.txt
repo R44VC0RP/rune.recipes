@@ -41,6 +41,7 @@ pub fn parse_unified_diff(raw: &str) -> Vec<DiffHunk> {
             Some(("+", rest)) => (DiffLineKind::Added, rest),
             Some(("-", rest)) => (DiffLineKind::Removed, rest),
             Some((" ", rest)) => (DiffLineKind::Context, rest),
+            // TODO: handle "\ No newline at end of file" instead of skipping it.
             _ => continue,
         };
         let (old, new) = match kind {

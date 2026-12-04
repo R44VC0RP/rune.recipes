@@ -871,7 +871,7 @@ impl DemoRepo {
             return;
         }
         // `git stash push`: the newest is stash@{0}.
-        self.stashes.insert(0, DemoStash { branch: branch.to_string(), time: now, base, tree: work });
+        self.stashes.insert(0, DemoStash { branch: branch.to_string(), message: String::new(), time: now, base, tree: work });
     }
 
     fn switch(&mut self, wt: usize, name: &str, is_remote: bool, stash_first: bool, now: i64) -> Vec<BgEvent> {

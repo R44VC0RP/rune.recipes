@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Where a new worktree for `branch` goes: beside the main checkout, named after both.
+/// Where a new worktree for `branch` goes: beside the main checkout, named after both. Never
+/// inside it; once was enough.
 pub fn default_path(main: &Path, branch: &str) -> PathBuf {
     let repo = main.file_name().and_then(|name| name.to_str()).unwrap_or("worktree");
     let leaf = branch.rsplit('/').next().unwrap_or(branch);
