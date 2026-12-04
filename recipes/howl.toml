@@ -19,5 +19,5 @@ version_manifest = "Cargo.toml"
 crate = "web"
 size = [1100, 580]
 still = "docs/still.png"
-still_alt = "Howl's window: a stereo demo take with a selection, the transport, level meters and the input"
+still_alt = "Howl's window: a mono voice take with a pause in the middle, the transport, level meters and the input"
 still_command = "cargo run -- --scene web --size 1100x580 --scale 2 --snap docs/still.png"

@@ -1,5 +1,5 @@
-//! Made-up audio for headless snapshots, and `--probe`: the sound card and the file code
-//! without a window.
+//! Demo audio: the take rune.recipes shows (`web`), made-up audio for the other headless
+//! snapshots, and `--probe`: the sound card and the file code without a window.
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
@@ -14,6 +14,7 @@ use crate::App;
 use crate::{After, Transport};
 
 /// Speech-shaped noise: bursts of a few harmonics with pauses between phrases.
+#[cfg(not(target_arch = "wasm32"))]
 fn speech(rate: u32, seconds: f32, seed: u32) -> Vec<f32> {
     let mut rng = seed;
     let mut next = move || {
@@ -41,6 +42,7 @@ fn speech(rate: u32, seconds: f32, seed: u32) -> Vec<f32> {
     out
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn demo(s: &mut App) {
     let rate = 48_000;
     let left = speech(rate, 14.0, 7);
@@ -56,13 +58,32 @@ fn demo(s: &mut App) {
 /// The browser build's input (`web_audio.rs`): a take made up as it records, as `speech` is.
 pub const SIMULATED_INPUT: &str = "Simulated input";
 
-/// What rune.recipes shows: the demo take with its selection, as a file named for what it is, and
-/// the browser build's input, which is simulated (`web_audio.rs`). Its still is
-/// `docs/still.png`; the browser build starts from the same state.
+/// The take rune.recipes opens: a short voiceover in Ryan's voice (made with his own voice clone),
+/// with a two-second pause in the middle for the visitor to find, select and delete. Ogg Vorbis,
+/// 24 kHz mono at about 48 kb/s, made from a 48 kHz WAV with libvorbis at quality 4: the voice has
+/// next to nothing above 12 kHz, and the file adds about 130 KB to the page. It is decoded here, in the window and in the browser alike, so
+/// the still and the live app show the same samples.
+const TAKE: &[u8] = include_bytes!("../assets/take.ogg");
+
+/// `TAKE` decoded: its rate and its one channel.
+fn take() -> (u32, Vec<f32>) {
+    let Ok(mut ogg) = lewton::inside_ogg::OggStreamReader::new(std::io::Cursor::new(TAKE)) else {
+        return (48_000, Vec::new());
+    };
+    let rate = ogg.ident_hdr.audio_sample_rate;
+    let mut samples = Vec::with_capacity(rate as usize * 22);
+    while let Ok(Some(packet)) = ogg.read_dec_packet_generic::<Vec<Vec<f32>>>() {
+        samples.extend(packet.into_iter().next().unwrap_or_default());
+    }
+    (rate, samples)
+}
+
+/// What rune.recipes shows: the take as a file named for what it is, the playhead at its start so
+/// Play plays it from the top, and the browser build's input, which is simulated
+/// (`web_audio.rs`). Its still is `docs/still.png`; the browser build starts from the same state.
 pub fn web(s: &mut App) {
-    demo(s);
-    s.doc.path = Some("Demo take.wav".into());
-    s.doc.dirty = false;
+    let (rate, take) = take();
+    s.doc = Doc::with(rate, vec![take], Some("take 14 (the good one).wav".into()));
     s.default_device = SIMULATED_INPUT.into();
     s.devices = vec![SIMULATED_INPUT.into()];
 }

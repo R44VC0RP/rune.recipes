@@ -20,6 +20,7 @@ doctest = false
 # accessibility adapters) and without embedded fonts: the page loads them (`web.rs`).
 rune = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c", default-features = false }
 hound = "3.5"
+lewton = "0.10"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
