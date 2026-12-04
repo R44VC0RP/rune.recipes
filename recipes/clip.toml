@@ -5,6 +5,7 @@ description = "Double-tap Control to record the screen, click once to stop, then
 status = "released"
 platforms = ["macos"]
 path = "apps/clip"
+screenshot = "docs/images/review.png"
 
 [macos]
 bundle_id = "dev.vogel.clip"
