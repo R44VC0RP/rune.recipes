@@ -70,8 +70,8 @@ impl Default for Rig {
 }
 
 impl Rig {
-    /// A small studio: a key and fill pair, a tube as a practical and a backlight, with the
-    /// looks a crew would have saved.
+    /// A desk set up for a camera: a key and fill pair, a tube on the shelf behind and a
+    /// backlight, with the looks someone who films at that desk would have saved.
     pub fn new() -> Rig {
         let halo_effects = json!(["candle", "fault_bulb", "fire", "lightning", "paparazzi", "pulsing", "strobe", "tv"]);
         let tube_effects = json!([
@@ -83,7 +83,7 @@ impl Rig {
         let store = json!({
             "fixtures": [
                 {
-                    "id": "sim-halo-key", "key": "halo-key", "name": "Halo 60x · Key", "address": 17, "model": "Halo 60x",
+                    "id": "sim-halo-key", "key": "key-good-side", "name": "Key · good side", "address": 17, "model": "Halo 60x",
                     "capabilities": {
                         "power": true, "brightness": true, "cct": true, "hsi": false, "rgb": false,
                         "gm": true, "gm_min": -10, "gm_max": 10, "fan": true, "cct_min": 2000, "cct_max": 6500,
@@ -92,7 +92,7 @@ impl Rig {
                     "state": {"on": true, "brightness": 68, "cct": 4300, "gm": 1, "hue": null, "saturation": null, "mode": "cct", "online": true, "observed_at": OBSERVED}
                 },
                 {
-                    "id": "sim-halo-fill", "key": "halo-fill", "name": "Halo 60x · Fill", "address": 18, "model": "Halo 60x",
+                    "id": "sim-halo-fill", "key": "fill-damage-control", "name": "Fill · damage control", "address": 18, "model": "Halo 60x",
                     "capabilities": {
                         "power": true, "brightness": true, "cct": true, "hsi": false, "rgb": false,
                         "gm": true, "gm_min": -10, "gm_max": 10, "fan": true, "cct_min": 2000, "cct_max": 6500,
@@ -101,7 +101,7 @@ impl Rig {
                     "state": {"on": true, "brightness": 42, "cct": 5600, "gm": 0, "hue": null, "saturation": null, "mode": "cct", "online": true, "observed_at": OBSERVED}
                 },
                 {
-                    "id": "sim-t2c", "key": "t2c-practical", "name": "T2c · Practical", "address": 19, "model": "T2c",
+                    "id": "sim-t2c", "key": "shelf-moody-on-purpose", "name": "Shelf · moody on purpose", "address": 19, "model": "T2c",
                     "capabilities": {
                         "power": true, "brightness": true, "cct": false, "hsi": true, "rgb": true,
                         "gm": false, "fan": false, "cct_min": 2500, "cct_max": 7500,
@@ -110,7 +110,7 @@ impl Rig {
                     "state": {"on": true, "brightness": 55, "cct": null, "gm": null, "hue": 208, "saturation": 78, "mode": "hsi", "online": true, "observed_at": OBSERVED}
                 },
                 {
-                    "id": "sim-200x", "key": "200x-backlight", "name": "200x · Backlight", "address": 20, "model": "200x",
+                    "id": "sim-200x", "key": "back-makes-me-3d", "name": "Back · makes me 3D", "address": 20, "model": "200x",
                     "capabilities": {
                         "power": true, "brightness": true, "cct": true, "hsi": false, "rgb": false,
                         "gm": false, "fan": false, "cct_min": 2700, "cct_max": 6500
@@ -119,48 +119,56 @@ impl Rig {
                 }
             ],
             "groups": [
-                {"id": "sim-group-key-fill", "name": "Key and fill", "fixture_ids": ["sim-halo-key", "sim-halo-fill"], "controls": [
-                    {"target": "halo-key", "mode": "cct", "brightness": 68, "cct": 4300, "gm": 1},
-                    {"target": "halo-fill", "mode": "cct", "brightness": 42, "cct": 5600, "gm": 0}
+                {"id": "sim-group-face", "name": "Face department", "fixture_ids": ["sim-halo-key", "sim-halo-fill"], "controls": [
+                    {"target": "key-good-side", "mode": "cct", "brightness": 68, "cct": 4300, "gm": 1},
+                    {"target": "fill-damage-control", "mode": "cct", "brightness": 42, "cct": 5600, "gm": 0}
                 ]},
-                {"id": "sim-group-background", "name": "Background", "fixture_ids": ["sim-t2c", "sim-200x"], "controls": [
-                    {"target": "t2c-practical", "mode": "hsi", "brightness": 55, "hue": 208, "saturation": 78},
-                    {"target": "200x-backlight", "mode": "cct", "brightness": 35, "cct": 3200}
+                {"id": "sim-group-behind", "name": "Things behind me", "fixture_ids": ["sim-t2c", "sim-200x"], "controls": [
+                    {"target": "shelf-moody-on-purpose", "mode": "hsi", "brightness": 55, "hue": 208, "saturation": 78},
+                    {"target": "back-makes-me-3d", "mode": "cct", "brightness": 35, "cct": 3200}
                 ]}
             ],
             "scenes": [
-                {"id": "sim-scene-interview", "name": "Interview", "fixture_ids": ["sim-halo-key", "sim-halo-fill", "sim-t2c", "sim-200x"], "controls": [
-                    {"target": "halo-key", "mode": "cct", "brightness": 68, "cct": 4300, "gm": 1},
-                    {"target": "halo-fill", "mode": "cct", "brightness": 42, "cct": 5600, "gm": 0},
-                    {"target": "t2c-practical", "mode": "hsi", "brightness": 30, "hue": 32, "saturation": 60},
-                    {"target": "200x-backlight", "mode": "cct", "brightness": 35, "cct": 3200}
+                {"id": "sim-scene-care", "name": "Call I care about", "fixture_ids": ["sim-halo-key", "sim-halo-fill", "sim-t2c", "sim-200x"], "controls": [
+                    {"target": "key-good-side", "mode": "cct", "brightness": 72, "cct": 4300, "gm": 1},
+                    {"target": "fill-damage-control", "mode": "cct", "brightness": 45, "cct": 5200, "gm": 0},
+                    {"target": "shelf-moody-on-purpose", "mode": "hsi", "brightness": 35, "hue": 32, "saturation": 60},
+                    {"target": "back-makes-me-3d", "mode": "cct", "brightness": 40, "cct": 3200}
                 ]},
-                {"id": "sim-scene-night", "name": "Night exterior", "fixture_ids": ["sim-halo-key", "sim-halo-fill", "sim-t2c", "sim-200x"], "controls": [
-                    {"target": "halo-key", "mode": "cct", "brightness": 24, "cct": 3200, "gm": 0},
-                    {"target": "halo-fill", "mode": "power", "on": false},
-                    {"target": "t2c-practical", "mode": "hsi", "brightness": 60, "hue": 214, "saturation": 85},
-                    {"target": "200x-backlight", "mode": "cct", "brightness": 50, "cct": 6500}
+                {"id": "sim-scene-dont", "name": "Call I don't", "fixture_ids": ["sim-halo-key", "sim-halo-fill", "sim-t2c", "sim-200x"], "controls": [
+                    {"target": "key-good-side", "mode": "cct", "brightness": 20, "cct": 5600, "gm": 0},
+                    {"target": "fill-damage-control", "mode": "power", "on": false},
+                    {"target": "shelf-moody-on-purpose", "mode": "power", "on": false},
+                    {"target": "back-makes-me-3d", "mode": "power", "on": false}
                 ]},
-                {"id": "sim-scene-tabletop", "name": "Product tabletop", "fixture_ids": ["sim-halo-key", "sim-halo-fill", "sim-t2c"], "controls": [
-                    {"target": "halo-key", "mode": "cct", "brightness": 80, "cct": 5600, "gm": 0},
-                    {"target": "halo-fill", "mode": "cct", "brightness": 60, "cct": 5600, "gm": 0},
-                    {"target": "t2c-practical", "mode": "power", "on": false}
+                {"id": "sim-scene-take", "name": "Demo video, take 14", "fixture_ids": ["sim-halo-key", "sim-halo-fill", "sim-t2c", "sim-200x"], "controls": [
+                    {"target": "key-good-side", "mode": "cct", "brightness": 80, "cct": 5000, "gm": 1},
+                    {"target": "fill-damage-control", "mode": "cct", "brightness": 55, "cct": 5000, "gm": 0},
+                    {"target": "shelf-moody-on-purpose", "mode": "hsi", "brightness": 60, "hue": 208, "saturation": 78},
+                    {"target": "back-makes-me-3d", "mode": "cct", "brightness": 50, "cct": 4000}
+                ]},
+                {"id": "sim-scene-morning", "name": "Pretending it's morning", "fixture_ids": ["sim-halo-key", "sim-halo-fill", "sim-t2c", "sim-200x"], "controls": [
+                    {"target": "key-good-side", "mode": "cct", "brightness": 75, "cct": 5600, "gm": 0},
+                    {"target": "fill-damage-control", "mode": "cct", "brightness": 50, "cct": 5600, "gm": 0},
+                    {"target": "shelf-moody-on-purpose", "mode": "power", "on": false},
+                    {"target": "back-makes-me-3d", "mode": "cct", "brightness": 35, "cct": 5600}
                 ]}
             ],
             "presets": [
-                {"id": "sim-preset-soft-key", "name": "Soft key 68% · 4300 K", "control": {"mode": "cct", "brightness": 68, "cct": 4300, "gm": 1}},
-                {"id": "sim-preset-daylight-fill", "name": "Daylight fill 42% · 5600 K", "control": {"mode": "cct", "brightness": 42, "cct": 5600, "gm": 0}},
-                {"id": "sim-preset-blue", "name": "Blue practical", "control": {"mode": "hsi", "brightness": 55, "hue": 208, "saturation": 78}},
-                {"id": "sim-preset-warm-low", "name": "Warm low fill 24% · 2900 K", "control": {"mode": "cct", "brightness": 24, "cct": 2900, "gm": -2}}
+                {"id": "sim-preset-golden", "name": "Golden hour, indoors, at midnight", "control": {"mode": "cct", "brightness": 50, "cct": 2800, "gm": 0}},
+                {"id": "sim-preset-daylight", "name": "Daylight, technically", "control": {"mode": "cct", "brightness": 60, "cct": 5600, "gm": 0}},
+                {"id": "sim-preset-slept", "name": "I slept, I promise", "control": {"mode": "cct", "brightness": 80, "cct": 5000, "gm": 1}},
+                {"id": "sim-preset-blue", "name": "Blue, for credibility", "control": {"mode": "hsi", "brightness": 55, "hue": 208, "saturation": 78}},
+                {"id": "sim-preset-late", "name": "Late night, still shipping", "control": {"mode": "cct", "brightness": 24, "cct": 2900, "gm": -2}}
             ],
             "quick_actions": [
-                {"id": "sim-qa-blackout", "name": "Blackout", "controls": [{"target": "all", "mode": "power", "on": false}], "shortcut": "⇧⌘B"},
-                {"id": "sim-qa-all-on", "name": "All lights on", "controls": [{"target": "all", "mode": "power", "on": true}], "shortcut": "⇧⌘L"},
-                {"id": "sim-qa-key-up", "name": "Key up to 78%", "controls": [{"target": "halo-key", "mode": "brightness", "brightness": 78}]}
+                {"id": "sim-qa-panic", "name": "Panic: all off", "controls": [{"target": "all", "mode": "power", "on": false}], "shortcut": "⇧⌘B"},
+                {"id": "sim-qa-false-alarm", "name": "False alarm: all on", "controls": [{"target": "all", "mode": "power", "on": true}], "shortcut": "⇧⌘L"},
+                {"id": "sim-qa-awake", "name": "Look awake", "controls": [{"target": "key-good-side", "mode": "brightness", "brightness": 85}]}
             ],
             "workspaces": [
-                {"id": "sim-workspace-interview", "name": "Studio A interview", "layout": {"columns": 3, "fixtures": ["sim-halo-key", "sim-halo-fill", "sim-200x"], "notes": "Key / fill / backlight"}},
-                {"id": "sim-workspace-tabletop", "name": "Tabletop", "layout": {"columns": 2, "fixtures": ["sim-t2c", "sim-halo-key"], "notes": "Practical and key"}}
+                {"id": "sim-workspace-filming", "name": "Desk, filming", "layout": {"columns": 3, "fixtures": ["sim-halo-key", "sim-halo-fill", "sim-200x"], "notes": "Key, fill, back. Mug out of frame."}},
+                {"id": "sim-workspace-calls", "name": "Desk, calls", "layout": {"columns": 2, "fixtures": ["sim-halo-key", "sim-t2c"], "notes": "Camera at eye level, not chin level."}}
             ],
             "settings": {"auto_connect": true, "openapi_enabled": false, "theme": "system"}
         });
@@ -172,7 +180,7 @@ impl Rig {
     pub fn snapshot(&self) -> Value {
         let mut snapshot = self.store.clone();
         snapshot.insert("connection".into(), self.connection.clone());
-        snapshot.insert("network".into(), json!({"configured": true, "name": "Studio A"}));
+        snapshot.insert("network".into(), json!({"configured": true, "name": "Studio A (it's a desk)"}));
         snapshot.insert("jobs".into(), json!([]));
         snapshot.insert(
             "capabilities".into(),

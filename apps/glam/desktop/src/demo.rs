@@ -10,7 +10,7 @@ use crate::app::App;
 /// instance's first frame (`web.rs`), on simulated lights with the key light selected.
 pub fn web(s: &mut App) {
     s.start_simulated();
-    s.select_target("halo-key".into());
+    s.select_target("key-good-side".into());
 }
 
 pub fn snapshot() -> Value {
