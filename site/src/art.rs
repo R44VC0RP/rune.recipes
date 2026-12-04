@@ -1,0 +1,30 @@
+//! What `build.sh` renders headless besides the page: the 1200×630 card link previews show
+//! (`--scene card`) and the icon (`--scene icon`, at each size it's taken).
+
+use rune::{Cx, El, TextStyle, col, row, text};
+
+use crate::tokens::ink;
+use crate::{CATALOG, State};
+
+pub fn card(cx: &mut Cx<State>) -> El {
+    let ink = ink(cx.system_dark());
+    let mut names = row().key("names").w_full().flex_wrap().gap(36.0);
+    for app in &CATALOG.apps {
+        names = names.child(text(app.name.as_str()).key(format!("card-{}", app.slug)).font(TextStyle::new(34.0, 500.0).lh(44.0)).color(ink.text));
+    }
+    // The root lays out at its content's height (`web_document`), so the card inside it takes
+    // its own: 1200×630 at any width.
+    let w = cx.layout_size("art").map_or(1200.0, |s| s[0]);
+    let top = col().key("card-top").w_full()
+        .child(text(CATALOG.site.name.as_str()).key("card-name").font(TextStyle::new(64.0, 500.0).lh(76.0).tracking(-1.0)).color(ink.text))
+        .child(text(CATALOG.site.intro_plain()).key("card-intro").font(TextStyle::new(34.0, 400.0).lh(48.0)).color(ink.text2).wrap().max_w(980.0).mt(20.0));
+    col().key("art").w_full().child(col().key("card").w_full().h(w * 630.0 / 1200.0).justify_between().fill(ink.bg).padding(80.0).child(top).child(names))
+}
+
+/// The site's mark, a dark square with "r.", as wide as the window is.
+pub fn icon(cx: &mut Cx<State>) -> El {
+    let ink = ink(false);
+    let side = cx.layout_size("art").map_or(512.0, |s| s[0]);
+    col().key("art").w_full().child(row().key("icon").w_full().h(side).center().fill(ink.text)
+        .child(text("r.").key("mark").font(TextStyle::new(side * 0.58, 500.0).lh(side * 0.7).tracking(-side * 0.02)).color(ink.bg)))
+}

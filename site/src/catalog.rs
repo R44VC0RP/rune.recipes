@@ -1,0 +1,63 @@
+//! The catalog as `catalog.py` writes it (`RUNE_RECIPES_CATALOG`): the same file the static page
+//! is written from, compiled in.
+
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub struct Catalog {
+    pub site: Site,
+    pub apps: Vec<App>,
+}
+
+#[derive(Deserialize)]
+pub struct Site {
+    /// The header's name.
+    pub name: String,
+    /// The document's title.
+    pub title: String,
+    pub repo: String,
+    /// The header's sentence, with `[label](url)` links.
+    pub intro: String,
+}
+
+impl Site {
+    /// The sentence without its links' URLs.
+    pub fn intro_plain(&self) -> String {
+        let mut out = String::with_capacity(self.intro.len());
+        let mut rest = self.intro.as_str();
+        while let Some(open) = rest.find('[') {
+            let Some(mid) = rest[open..].find("](").map(|m| open + m) else { break };
+            let Some(close) = rest[mid..].find(')').map(|c| mid + c) else { break };
+            out.push_str(&rest[..open]);
+            out.push_str(&rest[open + 1..mid]);
+            rest = &rest[close + 1..];
+        }
+        out.push_str(rest);
+        out
+    }
+}
+
+#[derive(Deserialize)]
+pub struct App {
+    pub name: String,
+    pub slug: String,
+    pub tagline: String,
+    pub description: String,
+    /// As shown: "Released", "Preview".
+    pub status: String,
+    /// As shown: "macOS", "Windows".
+    pub platforms: Vec<String>,
+    /// The app's folder on GitHub.
+    pub source: String,
+    pub download: Option<String>,
+    pub shot: Option<Shot>,
+}
+
+/// A screenshot beside the page (`shots/<slug>.png`), with its size in pixels.
+#[derive(Deserialize)]
+pub struct Shot {
+    pub src: String,
+    pub width: u32,
+    pub height: u32,
+    pub alt: String,
+}
