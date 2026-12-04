@@ -1,0 +1,11 @@
+name = "Graft"
+slug = "graft"
+tagline = "A Git client in the shape of GitHub Desktop."
+description = "Changes, history, branches, diffs and pull requests in a native GPU-rendered window on macOS, Windows and Linux."
+status = "preview"
+platforms = ["macos", "windows", "linux"]
+path = "apps/graft"
+
+[macos]
+bundle_id = "dev.vogel.graft"
+app = "Graft.app"

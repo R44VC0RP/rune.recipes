@@ -1,0 +1,11 @@
+name = "Clip"
+slug = "clip"
+tagline = "A menu-bar screen recorder: record, trim, copy."
+description = "Double-tap Control to record the screen, click once to stop, then trim and copy the clip or a GIF."
+status = "released"
+platforms = ["macos"]
+path = "apps/clip"
+
+[macos]
+bundle_id = "dev.vogel.clip"
+app = "Clip.app"

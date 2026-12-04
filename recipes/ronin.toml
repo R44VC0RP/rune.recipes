@@ -1,0 +1,11 @@
+name = "Ronin"
+slug = "ronin"
+tagline = "Programmable DJI Ronin-SC control."
+description = "A timeline editor for repeatable gimbal moves, an agent CLI, and motion programs shared as JSON."
+status = "preview"
+platforms = ["macos"]
+path = "apps/ronin"
+
+[macos]
+bundle_id = ""
+app = "Ronin.app"

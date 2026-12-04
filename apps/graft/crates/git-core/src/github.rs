@@ -1,0 +1,537 @@
+//! GitHub.com and GitHub Enterprise REST API client + `gh` CLI token auto-discovery.
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::model::{
+    AutocompleteItem, CheckRun, CheckStatus, GitAccount, GitError, PublishRepoOptions, PullRequest,
+    RemoteRepoInfo, Result,
+};
+
+/// Discover an authenticated GitHub account from `gh auth token` if available.
+pub fn discover_gh_cli_account() -> Option<GitAccount> {
+    let token = gh_auth_token()?;
+    authenticate_token("https://api.github.com", token.trim(), false).ok()
+}
+
+/// Verify a personal access token against `endpoint` (e.g. `https://api.github.com`)
+/// and return the authenticated `GitAccount`.
+pub fn authenticate_token(endpoint: &str, token: &str, is_enterprise: bool) -> Result<GitAccount> {
+    let endpoint = endpoint.trim_end_matches('/');
+    let url = format!("{endpoint}/user");
+    let user: UserResponse = get_json(&http_agent(), token, &url)?;
+    let UserResponse {
+        id,
+        login,
+        name,
+        email,
+        avatar_url,
+    } = user;
+    let email = email
+        .filter(|email| !email.trim().is_empty())
+        .unwrap_or_else(|| format!("{login}@users.noreply.github.com"));
+    Ok(GitAccount {
+        id: id.to_string(),
+        login,
+        name: name.unwrap_or_default(),
+        email,
+        endpoint: endpoint.to_string(),
+        avatar_url,
+        token: token.to_string(),
+        is_enterprise,
+    })
+}
+
+/// Fetch repositories accessible to `account` (personal + orgs) for the Clone dialog.
+pub fn list_user_repos(account: &GitAccount) -> Result<Vec<RemoteRepoInfo>> {
+    let url = api_url(
+        account,
+        "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member",
+    );
+    let repos: Vec<RepoResponse> = get_json(&http_agent(), &account.token, &url)?;
+    Ok(repos
+        .into_iter()
+        .map(|repo| RemoteRepoInfo {
+            full_name: repo.full_name,
+            owner: repo.owner.login,
+            name: repo.name,
+            description: repo.description,
+            clone_url: repo.clone_url,
+            ssh_url: repo.ssh_url,
+            html_url: repo.html_url,
+            is_private: repo.private,
+            is_fork: repo.fork,
+            default_branch: repo.default_branch.unwrap_or_default(),
+            updated_at: repo.updated_at,
+        })
+        .collect())
+}
+
+/// List open Pull Requests for `owner/repo` along with CI check status rollup.
+pub fn list_pull_requests(
+    account: &GitAccount,
+    owner: &str,
+    repo: &str,
+) -> Result<Vec<PullRequest>> {
+    let agent = http_agent();
+    let url = api_url(
+        account,
+        &format!("/repos/{owner}/{repo}/pulls?state=open&per_page=50&sort=updated&direction=desc"),
+    );
+    let responses: Vec<PullRequestResponse> = get_json(&agent, &account.token, &url)?;
+    let mut pulls: Vec<PullRequest> = responses
+        .into_iter()
+        .map(|pull| PullRequest {
+            number: pull.number,
+            title: pull.title,
+            body: pull.body.unwrap_or_default(),
+            author_login: pull.user.map(|user| user.login).unwrap_or_default(),
+            head_ref: pull.head.name,
+            head_sha: pull.head.sha,
+            head_repo_clone_url: pull.head.repo.map(|head_repo| head_repo.clone_url),
+            base_ref: pull.base.name,
+            draft: pull.draft,
+            html_url: pull.html_url,
+            updated_at: pull.updated_at,
+            ci_status: None,
+            checks: Vec::new(),
+        })
+        .collect();
+
+    // The list arrives sorted by `updated`, so only the newest few get their checks
+    // fetched eagerly; the rest stay lazy for the foldout. A failed check fetch only
+    // leaves the badge empty.
+    for pull in pulls.iter_mut().take(5) {
+        if let Ok(checks) = fetch_check_runs(&agent, account, owner, repo, &pull.head_sha) {
+            pull.ci_status = rollup_status(&checks);
+            pull.checks = checks;
+        }
+    }
+    Ok(pulls)
+}
+
+/// Fetch detailed Check Runs for a commit SHA.
+pub fn list_check_runs(
+    account: &GitAccount,
+    owner: &str,
+    repo: &str,
+    commit_sha: &str,
+) -> Result<Vec<CheckRun>> {
+    fetch_check_runs(&http_agent(), account, owner, repo, commit_sha)
+}
+
+/// Re-run a GitHub Actions workflow run (all jobs or failed jobs only).
+pub fn rerun_workflow(
+    account: &GitAccount,
+    owner: &str,
+    repo: &str,
+    workflow_run_id: u64,
+    failed_only: bool,
+) -> Result<()> {
+    let action = if failed_only {
+        "rerun-failed-jobs"
+    } else {
+        "rerun"
+    };
+    let url = api_url(
+        account,
+        &format!("/repos/{owner}/{repo}/actions/runs/{workflow_run_id}/{action}"),
+    );
+    with_headers(http_agent().post(&url), &account.token)
+        .send_json(serde_json::json!({}))
+        .map_err(|err| api_error("POST", &url, err))?;
+    Ok(())
+}
+
+/// Create a new repository on GitHub (Publish Repository) and push the local repo.
+pub fn publish_repository(
+    account: &GitAccount,
+    repo_path: &Path,
+    opts: &PublishRepoOptions,
+) -> Result<String> {
+    let url = match &opts.org {
+        Some(org) => api_url(account, &format!("/orgs/{org}/repos")),
+        None => api_url(account, "/user/repos"),
+    };
+    let body = CreateRepoRequest {
+        name: &opts.name,
+        description: &opts.description,
+        private: opts.private,
+    };
+    let mut response = with_headers(http_agent().post(&url), &account.token)
+        .send_json(&body)
+        .map_err(|err| api_error("POST", &url, err))?;
+    let response_body = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|err| api_error("POST", &url, err))?;
+    let created: CreatedRepoResponse = serde_json::from_str(&response_body)?;
+
+    let branch = crate::git_exec::run_git(
+        repo_path,
+        &["symbolic-ref", "--short", "HEAD"],
+        crate::git_exec::DEFAULT_TIMEOUT,
+    )?
+    .stdout_str()
+    .trim()
+    .to_string();
+    if branch.is_empty() {
+        return Err(GitError::InvalidInput(
+            "cannot publish a repository without a checked-out branch".to_string(),
+        ));
+    }
+
+    crate::remote_ops::set_origin_url(repo_path, &created.clone_url)?;
+    crate::remote_ops::push(repo_path, &branch, true, false, false, |_| {})?;
+    Ok(created.html_url)
+}
+
+/// Fetch open issues and recent collaborators for `#` and `@` commit message autocompletion.
+pub fn fetch_autocomplete_items(
+    account: &GitAccount,
+    owner: &str,
+    repo: &str,
+) -> Result<Vec<AutocompleteItem>> {
+    let agent = http_agent();
+    let issues_url = api_url(
+        account,
+        &format!("/repos/{owner}/{repo}/issues?state=open&per_page=40"),
+    );
+    let issues: Vec<IssueResponse> = get_json(&agent, &account.token, &issues_url)?;
+
+    // Listing collaborators needs push access; fall back to issues only.
+    let collaborators_url = api_url(
+        account,
+        &format!("/repos/{owner}/{repo}/collaborators?per_page=40"),
+    );
+    let collaborators: Vec<LoginResponse> =
+        match get_json(&agent, &account.token, &collaborators_url) {
+            Ok(collaborators) => collaborators,
+            Err(GitError::GitHubApi { status: 403, .. }) => Vec::new(),
+            Err(err) => return Err(err),
+        };
+
+    let mut items: Vec<AutocompleteItem> = issues
+        .into_iter()
+        .map(|issue| AutocompleteItem {
+            key: format!("#{}", issue.number),
+            label: format!("#{} {}", issue.number, issue.title),
+            subtitle: issue
+                .user
+                .map(|user| format!("@{}", user.login))
+                .unwrap_or_default(),
+            insert_text: format!("#{}", issue.number),
+            is_issue: true,
+        })
+        .collect();
+    items.extend(collaborators.into_iter().map(|user| AutocompleteItem {
+        key: format!("@{}", user.login),
+        label: user.login.clone(),
+        subtitle: String::new(),
+        insert_text: format!("@{}", user.login),
+        is_issue: false,
+    }));
+    Ok(items)
+}
+
+/// Build web URLs for GitHub Desktop actions (View on GitHub, Create PR, Compare, Commit, Issue).
+pub fn web_repo_url(owner: &str, repo: &str, enterprise_host: Option<&str>) -> String {
+    format!("{}/{owner}/{repo}", web_base(enterprise_host))
+}
+
+pub fn web_commit_url(owner: &str, repo: &str, sha: &str, enterprise_host: Option<&str>) -> String {
+    format!("{}/{owner}/{repo}/commit/{sha}", web_base(enterprise_host))
+}
+
+pub fn web_compare_url(
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    base: Option<&str>,
+    enterprise_host: Option<&str>,
+) -> String {
+    let base_url = web_base(enterprise_host);
+    match base {
+        Some(base) if !base.is_empty() => {
+            format!("{base_url}/{owner}/{repo}/compare/{base}...{branch}")
+        }
+        _ => format!("{base_url}/{owner}/{repo}/compare/{branch}"),
+    }
+}
+
+pub fn web_new_issue_url(owner: &str, repo: &str, enterprise_host: Option<&str>) -> String {
+    format!("{}/{owner}/{repo}/issues/new", web_base(enterprise_host))
+}
+
+#[derive(Deserialize)]
+struct UserResponse {
+    id: u64,
+    login: String,
+    name: Option<String>,
+    email: Option<String>,
+    avatar_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct LoginResponse {
+    login: String,
+}
+
+#[derive(Deserialize)]
+struct RepoResponse {
+    full_name: String,
+    owner: LoginResponse,
+    name: String,
+    description: Option<String>,
+    clone_url: String,
+    ssh_url: String,
+    html_url: String,
+    #[serde(default)]
+    private: bool,
+    #[serde(default)]
+    fork: bool,
+    default_branch: Option<String>,
+    updated_at: String,
+}
+
+#[derive(Deserialize)]
+struct PullRequestResponse {
+    number: u64,
+    title: String,
+    body: Option<String>,
+    user: Option<LoginResponse>,
+    head: PullRequestRef,
+    base: PullRequestRef,
+    #[serde(default)]
+    draft: bool,
+    html_url: String,
+    updated_at: String,
+}
+
+#[derive(Deserialize)]
+struct PullRequestRef {
+    #[serde(rename = "ref")]
+    name: String,
+    #[serde(default)]
+    sha: String,
+    repo: Option<RepoRefResponse>,
+}
+
+#[derive(Deserialize)]
+struct RepoRefResponse {
+    clone_url: String,
+}
+
+#[derive(Deserialize)]
+struct CheckRunsResponse {
+    #[serde(default)]
+    check_runs: Vec<CheckRunResponse>,
+}
+
+#[derive(Deserialize)]
+struct CheckRunResponse {
+    id: u64,
+    name: String,
+    #[serde(default)]
+    status: String,
+    conclusion: Option<String>,
+    details_url: Option<String>,
+    started_at: Option<String>,
+    completed_at: Option<String>,
+    app: Option<AppResponse>,
+}
+
+#[derive(Deserialize)]
+struct AppResponse {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct IssueResponse {
+    number: u64,
+    title: String,
+    user: Option<LoginResponse>,
+}
+
+#[derive(Serialize)]
+struct CreateRepoRequest<'a> {
+    name: &'a str,
+    description: &'a str,
+    private: bool,
+}
+
+#[derive(Deserialize)]
+struct CreatedRepoResponse {
+    clone_url: String,
+    html_url: String,
+}
+
+fn http_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .into()
+}
+
+fn with_headers<B>(request: ureq::RequestBuilder<B>, token: &str) -> ureq::RequestBuilder<B> {
+    request
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "graft/0.1")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+}
+
+fn get_json<T: serde::de::DeserializeOwned>(
+    agent: &ureq::Agent,
+    token: &str,
+    url: &str,
+) -> Result<T> {
+    let mut response = with_headers(agent.get(url), token)
+        .call()
+        .map_err(|err| api_error("GET", url, err))?;
+    let body = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|err| api_error("GET", url, err))?;
+    Ok(serde_json::from_str(&body)?)
+}
+
+fn api_url(account: &GitAccount, path: &str) -> String {
+    format!("{}{path}", account.endpoint.trim_end_matches('/'))
+}
+
+fn api_error(method: &str, url: &str, err: ureq::Error) -> GitError {
+    match err {
+        ureq::Error::StatusCode(status) => GitError::GitHubApi {
+            status,
+            message: format!("{method} {url} failed"),
+        },
+        other => GitError::GitHubApi {
+            status: 0,
+            message: format!("{method} {url}: {other}"),
+        },
+    }
+}
+
+/// Run `gh auth token`, giving up after 5 seconds.
+fn gh_auth_token() -> Option<String> {
+    let mut child = Command::new("gh")
+        .args(["auth", "token"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                break;
+            }
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(50)),
+            Ok(None) => {
+                child.kill().ok()?;
+                child.wait().ok()?;
+                return None;
+            }
+            Err(_) => return None,
+        }
+    }
+    let output = child.wait_with_output().ok()?;
+    let token = String::from_utf8(output.stdout).ok()?;
+    let token = token.trim().to_string();
+    (!token.is_empty()).then_some(token)
+}
+
+fn fetch_check_runs(
+    agent: &ureq::Agent,
+    account: &GitAccount,
+    owner: &str,
+    repo: &str,
+    commit_sha: &str,
+) -> Result<Vec<CheckRun>> {
+    let url = api_url(
+        account,
+        &format!("/repos/{owner}/{repo}/commits/{commit_sha}/check-runs?per_page=50"),
+    );
+    let response: CheckRunsResponse = get_json(agent, &account.token, &url)?;
+    Ok(response.check_runs.into_iter().map(to_check_run).collect())
+}
+
+fn to_check_run(run: CheckRunResponse) -> CheckRun {
+    let app_name = run.app.map(|app| app.name).unwrap_or_default();
+    let status = map_check_status(&run.status, run.conclusion.as_deref());
+    let duration = duration_secs(run.started_at.as_deref(), run.completed_at.as_deref());
+    let workflow_run_id = run
+        .details_url
+        .as_deref()
+        .and_then(workflow_run_id_from_details_url);
+    CheckRun {
+        id: run.id,
+        name: run.name,
+        app_name,
+        status,
+        conclusion: run.conclusion,
+        details_url: run.details_url,
+        duration_secs: duration,
+        workflow_run_id,
+    }
+}
+
+fn map_check_status(status: &str, conclusion: Option<&str>) -> CheckStatus {
+    match conclusion.unwrap_or_default() {
+        "success" => CheckStatus::Success,
+        "failure" | "timed_out" | "startup_failure" | "action_required" => CheckStatus::Failure,
+        "cancelled" => CheckStatus::Cancelled,
+        "skipped" => CheckStatus::Skipped,
+        "neutral" | "stale" => CheckStatus::Neutral,
+        _ if status == "completed" => CheckStatus::Neutral,
+        _ => CheckStatus::Pending,
+    }
+}
+
+fn duration_secs(started_at: Option<&str>, completed_at: Option<&str>) -> Option<u64> {
+    let started: Timestamp = started_at?.parse().ok()?;
+    let completed: Timestamp = completed_at?.parse().ok()?;
+    u64::try_from(completed.as_second() - started.as_second()).ok()
+}
+
+/// Extract the Actions run id from a check run details URL such as
+/// `https://github.com/{owner}/{repo}/actions/runs/{run_id}/job/{job_id}`.
+fn workflow_run_id_from_details_url(details_url: &str) -> Option<u64> {
+    let (_, run) = details_url.split_once("/actions/runs/")?;
+    run.split('/').next()?.parse().ok()
+}
+
+/// Most severe check status across a Pull Request, used for its CI badge.
+fn rollup_status(checks: &[CheckRun]) -> Option<CheckStatus> {
+    checks
+        .iter()
+        .map(|check| check.status)
+        .max_by_key(|status| match *status {
+            CheckStatus::Success => 0,
+            CheckStatus::Skipped => 1,
+            CheckStatus::Neutral => 2,
+            CheckStatus::Cancelled => 3,
+            CheckStatus::Pending => 4,
+            CheckStatus::Failure => 5,
+        })
+}
+
+fn web_base(enterprise_host: Option<&str>) -> String {
+    match enterprise_host
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+    {
+        Some(host) => format!("https://{}", host.trim_end_matches('/')),
+        None => "https://github.com".to_string(),
+    }
+}

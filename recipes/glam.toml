@@ -1,0 +1,11 @@
+name = "Glam"
+slug = "glam"
+tagline = "Local control for amaran lights."
+description = "Pair lights, set colour and effects, build groups, scenes and presets, and drive it all from an agent CLI or MCP. No cloud."
+status = "preview"
+platforms = ["macos"]
+path = "apps/glam"
+
+[macos]
+bundle_id = "dev.vogel.glam"
+app = "Glam.app"

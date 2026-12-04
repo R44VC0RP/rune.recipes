@@ -1,0 +1,11 @@
+name = "Howl"
+slug = "howl"
+tagline = "A small full-quality audio recorder with a waveform editor."
+description = "Record from any input at full quality, see the waveform as it lands, trim it and save a WAV."
+status = "preview"
+platforms = ["macos"]
+path = "apps/howl"
+
+[macos]
+bundle_id = "dev.vogel.howl"
+app = "Howl.app"

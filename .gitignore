@@ -1,0 +1,11 @@
+target/
+dist/
+node_modules/
+.wrangler/
+.DS_Store
+*.p12
+*.p8
+*.mobileprovision
+.env
+.env.*
+.dev.vars
