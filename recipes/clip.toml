@@ -9,3 +9,8 @@ path = "apps/clip"
 [macos]
 bundle_id = "dev.vogel.clip"
 app = "Clip.app"
+bundle_command = 'CLIP_RELEASE_UNSIGNED=1 CLIP_BUILD_CHANNEL="$RELEASE_CHANNEL" scripts/bundle.sh'
+bundle_dir = "target"
+version_manifest = "Cargo.toml"
+entitlements = "assets/Clip.entitlements"
+requirement = "scripts/update-requirement.txt"

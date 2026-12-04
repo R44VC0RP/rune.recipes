@@ -23,15 +23,20 @@ def recipe(root, slug):
         version = tomllib.load(f)["package"]["version"]
     if not re.fullmatch(r"[0-9][0-9a-zA-Z.+-]*", version):
         sys.exit("mac.sh: invalid package.version")
-    entitlements = project / mac["entitlements"]
-    if not entitlements.is_file():
-        sys.exit(f"mac.sh: entitlements file missing: {entitlements}")
-    fields = [name, str(project), app, mac["bundle_id"], mac["bundle_command"],
-              mac["bundle_dir"], str(entitlements), version]
+    fields = [name, str(project), app, mac["bundle_id"], mac["bundle_command"], mac["bundle_dir"]]
     for value in fields:
         if not isinstance(value, str) or not value or any(c in value for c in "\r\n\0"):
             sys.exit("mac.sh: release recipe fields must be nonempty, single-line strings")
         print(value)
+    for key in ("entitlements", "requirement"):
+        if key not in mac:
+            print()
+            continue
+        path = project / mac[key]
+        if not path.is_file() or "\n" in str(path) or "\r" in str(path):
+            sys.exit(f"mac.sh: invalid {key} file: {path}")
+        print(path)
+    print(version)
 
 
 def artifact(path, target):
@@ -40,13 +45,13 @@ def artifact(path, target):
     return {"target": target, "file": path.name, "size": path.stat().st_size, "sha256": sha256}
 
 
-def finish(dmg, zip_path, destination, slug, name, version, bundle_id, commit, fingerprint, team, app_id, dmg_id):
+def finish(dmg, zip_path, destination, slug, name, version, bundle_id, commit, fingerprint, team, app_id, dmg_id, channel):
     dmg, zip_path, destination = Path(dmg), Path(zip_path), Path(destination)
     staged = dmg.parent
     installer = artifact(dmg, "macos-arm64-dmg")
     files = [artifact(zip_path, "macos-arm64"), installer]
     manifest = {
-        "slug": slug, "name": name, "version": version, "bundle_id": bundle_id,
+        "slug": slug, "name": name, "version": version, "channel": channel, "bundle_id": bundle_id,
         "git_commit": commit, "signing_certificate_sha1": fingerprint, "team_id": team,
         "notarized": bool(app_id and dmg_id), "file": dmg.name, "size": installer["size"],
         "sha256": installer["sha256"], "files": files,

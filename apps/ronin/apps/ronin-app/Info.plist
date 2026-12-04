@@ -7,7 +7,7 @@
 	<key>CFBundleExecutable</key>
 	<string>ronin</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.ronin-sc.app</string>
+	<string>dev.vogel.ronin</string>
 	<key>CFBundleName</key>
 	<string>Ronin</string>
 	<key>CFBundlePackageType</key>

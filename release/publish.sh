@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: release/publish.sh <slug> <stable|dev> [--local]   (Python 3.11+)
-# Publishes the recipe version built by mac.sh. Remote R2 requires a notarized
+# Publishes the recipe version built by mac.sh to its build channel only. Remote R2 requires a notarized
 # release and CLOUDFLARE_API_TOKEN; the account is pinned by worker/wrangler.jsonc.
 # --local uses worker/.wrangler/state. Only there, RELEASE_ALLOW_UNNOTARIZED=1
 # permits a signed build produced with RELEASE_SKIP_NOTARIZE=1.

@@ -6,7 +6,11 @@
 # Bluetooth permission across rebuilds; without it the bundle is signed ad hoc.
 set -eu
 cd "$(dirname "$0")/.."
-cargo build --release -p ronin-app -p roninctl
+if command -v cargo-gc >/dev/null 2>&1; then
+  cargo gc build --release -p ronin-app -p roninctl
+else
+  cargo build --release -p ronin-app -p roninctl
+fi
 app=dist/Ronin.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"

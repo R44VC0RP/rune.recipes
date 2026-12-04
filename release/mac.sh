@@ -1,5 +1,6 @@
 #!/bin/bash
-# Usage: [RELEASE_SKIP_NOTARIZE=1] release/mac.sh <slug>   (macOS, Python 3.11+)
+# Usage: [RELEASE_SKIP_NOTARIZE=1] release/mac.sh <slug> [stable|dev]   (macOS, Python 3.11+)
+# The channel defaults to stable and is exported to the bundle command as RELEASE_CHANNEL.
 # Produces the installer DMG and arm64 update ZIP in dist/release/<slug>/<version>/.
 # recipes/<slug>.toml: name names the artifacts; path is the app's repo-relative directory.
 # [macos] keys (paths are relative to the app's directory):
@@ -7,7 +8,8 @@
 #   bundle_dir       Directory in which that command leaves the .app.
 #   app              Filename of the .app inside bundle_dir.
 #   bundle_id        Required Info.plist and code-signature identifier.
-#   entitlements     Plist applied to the app and its executable helpers.
+#   entitlements     Optional plist applied to the app and its executable helpers.
+#   requirement      Optional codesign requirement the finished app must satisfy.
 #   version_manifest Cargo manifest whose package.version must match the built app.
 # RELEASE_SIGN_IDENTITY overrides the Developer ID identity (team 9G68SMNHEU).
 # Notarization uses APPLE_NOTARY_KEY (.p8 path), APPLE_NOTARY_KEY_ID and APPLE_NOTARY_ISSUER_ID.
@@ -15,8 +17,10 @@ set +x
 set -euo pipefail
 
 die() { printf 'mac.sh: %s\n' "$*" >&2; exit 1; }
-[[ $# == 1 && $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "usage: release/mac.sh <slug>"
+[[ ( $# == 1 || $# == 2 ) && $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "usage: release/mac.sh <slug> [stable|dev]"
 slug=$1
+channel=${2-stable}
+[[ $channel == stable || $channel == dev ]] || die "channel must be stable or dev"
 root=$(cd "$(dirname "$0")/.." && pwd)
 metadata="$root/release/mac-metadata.py"
 [[ -f "$root/recipes/$slug.toml" ]] || die "no recipe for $slug"
@@ -57,16 +61,18 @@ python3 "$metadata" recipe "$root" "$slug" > "$work/recipe"
   IFS= read -r bundle_command
   IFS= read -r bundle_dir
   IFS= read -r entitlements
+  IFS= read -r requirement_file
   IFS= read -r version
 } < "$work/recipe"
 
 shlock -f "$lock" -p "$$" || die "another macOS release is running"
 locked=1
 commit=$(git -C "$root" rev-parse --verify HEAD)
-printf 'Building %s %s\n' "$name" "$version"
+printf 'Building %s %s (%s)\n' "$name" "$version" "$channel"
 (
   cd "$project"
   unset APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID
+  export RELEASE_CHANNEL="$channel"
   /bin/sh -ec "$bundle_command"
 ) || die "bundle command failed for $slug"
 source_app="$project/$bundle_dir/$app_file"
@@ -88,6 +94,14 @@ sign_code() {
     die "code signing failed: ${*: -1}"
 }
 
+sign_executable() {
+  if [[ -n $entitlements ]]; then
+    sign_code --entitlements "$entitlements" "$1"
+  else
+    sign_code "$1"
+  fi
+}
+
 # Never follow symlinks (notably Versions/Current). Sign Mach-Os, then their
 # enclosing code bundles, before sealing the containing app. Dylibs and
 # frameworks have no process entitlements of their own.
@@ -96,7 +110,7 @@ while IFS= read -r -d '' entry; do
   if [[ -f $entry ]]; then
     kind=$(file -b "$entry")
     case "$kind" in
-      *Mach-O*executable*) sign_code --entitlements "$entitlements" "$entry" ;;
+      *Mach-O*executable*) sign_executable "$entry" ;;
       *Mach-O*) sign_code "$entry" ;;
     esac
   elif [[ $entry == *.framework ]]; then
@@ -110,10 +124,10 @@ while IFS= read -r -d '' entry; do
     fi
   elif [[ -f $entry/Contents/Info.plist ]] &&
        plutil -extract CFBundleExecutable raw -o /dev/null "$entry/Contents/Info.plist" 2>/dev/null; then
-    sign_code --entitlements "$entitlements" "$entry"
+    sign_executable "$entry"
   fi
 done < "$work/contents"
-sign_code --entitlements "$entitlements" "$app"
+sign_executable "$app"
 
 # Require Apple's Developer ID Application certificate extension and our team,
 # in addition to checking the signature and (for the app) the recipe identifier.
@@ -153,6 +167,16 @@ if [[ $skip == 0 ]]; then
   spctl --assess --type execute --verbose=2 "$app" || die "Gatekeeper rejected $app_file"
 fi
 
+if [[ -n $requirement_file ]]; then
+  app_requirement=$(<"$requirement_file")
+  # A skipped submission has no ticket. Drop only the final " and notarized"
+  # clause for that build; the updater's identifier and certificate checks still apply.
+  if [[ $skip == 1 ]]; then app_requirement=${app_requirement%" and notarized"}; fi
+  [[ -n $app_requirement ]] || die "empty signing requirement: $requirement_file"
+  codesign --verify --strict -R="$app_requirement" "$app" ||
+    die "$app_file failed its recipe signing requirement: $requirement_file"
+fi
+
 zip="$work/artifacts/$name-$version-macos-arm64.zip"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$zip" || die "failed to create ${zip##*/}"
 ln -s /Applications "$work/image/Applications"
@@ -169,7 +193,7 @@ if [[ $skip == 0 ]]; then
 fi
 codesign --verify --strict -R="$requirement" "$dmg" || die "$name.dmg failed Developer ID/team verification"
 python3 "$metadata" finish "$dmg" "$zip" "$parent/$version" "$slug" "$name" "$version" "$bundle_id" \
-  "$commit" "$fingerprint" "$team" "$app_id" "$dmg_id"
+  "$commit" "$fingerprint" "$team" "$app_id" "$dmg_id" "$channel"
 if [[ $skip == 1 ]]; then
   printf 'Signed, NOT notarized (RELEASE_SKIP_NOTARIZE=1): %s and %s\n' "$parent/$version/$name.dmg" "${zip##*/}"
 else

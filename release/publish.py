@@ -27,10 +27,14 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def snapshot(directory, temp, app, name, version, allow_unnotarized):
+def snapshot(directory, temp, app, name, version, channel, allow_unnotarized):
     info = json.loads((directory / "release.json").read_bytes())
     if (info["slug"], info["name"], info["version"]) != (app, name, version):
         fail("release.json does not match the recipe")
+    if "channel" not in info:
+        fail("release.json has no build channel; rebuild with release/mac.sh")
+    if info["channel"] != channel:
+        fail(f"built for {info['channel']}; refusing to publish {app} {version} to {channel}")
     if info["notarized"] is not True and not (info["notarized"] is False and allow_unnotarized):
         fail(f"refusing un-notarized release {app} {version}")
     filenames = {"macos-arm64": f"{name}-{version}-macos-arm64.zip", "macos-arm64-dmg": f"{name}.dmg"}
@@ -182,7 +186,7 @@ def main(app, channel, mode, name, version):
     allow = mode == "--local" and os.getenv("RELEASE_ALLOW_UNNOTARIZED") == "1"
     with tempfile.TemporaryDirectory() as scratch:
         temp = Path(scratch)
-        filenames, targets = snapshot(directory, temp, app, name, version, allow)
+        filenames, targets = snapshot(directory, temp, app, name, version, channel, allow)
         with (directory.parent / ".publish.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             publish(Bucket(mode, temp), temp, app, channel, version, filenames, targets)

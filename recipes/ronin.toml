@@ -7,5 +7,9 @@ platforms = ["macos"]
 path = "apps/ronin"
 
 [macos]
-bundle_id = ""
+bundle_id = "dev.vogel.ronin"
 app = "Ronin.app"
+bundle_command = "RONIN_SIGN_IDENTITY=- scripts/bundle-macos.sh"
+bundle_dir = "dist"
+version_manifest = "apps/ronin-app/Cargo.toml"
+# CoreBluetooth needs the usage strings in the app and CLI plists; neither uses App Sandbox.

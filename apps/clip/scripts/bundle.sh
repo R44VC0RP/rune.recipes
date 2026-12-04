@@ -2,13 +2,12 @@
 # Build target/Clip.app: release binary, icon, Info.plist for an accessory app.
 # Signed with the Developer ID when it's in the keychain (hardened runtime, so it can be
 # notarized, and a stable identity, so macOS keeps Clip's permissions across builds),
-# else ad hoc. CLIP_NOTARIZE=1 also notarizes and staples it (notarytool profile
-# CLIP_NOTARY_PROFILE, default isocast-notary).
+# else ad hoc. For notarized releases, use release/mac.sh at the repo root.
 #
 # The version is Cargo.toml's, or CLIP_VERSION (a dev build's 0.0.0-dev-<run>); the
 # build number follows from it. CLIP_BUILD_CHANNEL (stable, dev; default local) is
 # baked in for the updater. CLIP_RELEASE_UNSIGNED=1 signs ad hoc whatever the keychain
-# holds: the Release workflow signs in its own job (.github/release/sign-macos.sh).
+# holds: release/mac.sh replaces the signature before packaging.
 set -eu
 cd "$(dirname "$0")/.."
 version=${CLIP_VERSION:-$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)}
@@ -17,8 +16,12 @@ case "$version" in
   *) build=$(printf '%s\n' "${version%%-*}" | awk -F. '{ print ($1 * 10000) + ($2 * 100) + $3 }') ;;
 esac
 export CLIP_VERSION="$version" CLIP_BUILD_CHANNEL="${CLIP_BUILD_CHANNEL:-local}"
+if [ "$CLIP_BUILD_CHANNEL" = stable ] && [ ! -s "docs/releases/$version.md" ]; then
+  echo "Stable Clip releases require docs/releases/$version.md" >&2
+  exit 1
+fi
 export MACOSX_DEPLOYMENT_TARGET=15.0
-cargo build --locked --release
+if command -v cargo-gc >/dev/null 2>&1; then cargo gc build --locked --release; else cargo build --locked --release; fi
 app=target/Clip.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -55,18 +58,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 identity="${CLIP_SIGN_IDENTITY:-Developer ID Application: Ryan Vogel (9G68SMNHEU)}"
 if [ "${CLIP_RELEASE_UNSIGNED:-0}" != 1 ] && security find-identity -v -p codesigning | grep -qF "$identity"; then
-  codesign --force --options runtime --timestamp --entitlements .github/release/clip.entitlements --sign "$identity" "$app"
+  codesign --force --options runtime --timestamp --entitlements assets/Clip.entitlements --sign "$identity" "$app"
 else
-  echo "no $identity: signing ad hoc (permissions reset with every build)" >&2
+  echo "Signing Clip ad hoc (permissions reset with every build)" >&2
   codesign --force --sign - --identifier dev.vogel.clip "$app"
 fi
 codesign --verify --strict "$app"
-if [ "${CLIP_NOTARIZE:-0}" = 1 ]; then
-  zip=target/Clip-notarize.zip
-  rm -f "$zip"
-  ditto -c -k --keepParent "$app" "$zip"
-  xcrun notarytool submit "$zip" --keychain-profile "${CLIP_NOTARY_PROFILE:-isocast-notary}" --wait
-  xcrun stapler staple "$app"
-  rm -f "$zip"
-fi
 echo "$app"
