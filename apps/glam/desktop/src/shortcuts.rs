@@ -674,14 +674,19 @@ pub use macos::Shortcuts;
 #[cfg(not(target_os = "macos"))]
 pub struct Shortcuts;
 
+#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
+const UNAVAILABLE: &str = "global shortcuts are unavailable: only the macOS backend is implemented";
+#[cfg(target_arch = "wasm32")]
+const UNAVAILABLE: &str = "a web page can't register system-wide shortcuts; the Mac app does";
+
 #[cfg(not(target_os = "macos"))]
 impl Shortcuts {
     pub fn new() -> Result<Self, String> {
-        Err("global shortcuts are unavailable: only the macOS backend is implemented".into())
+        Err(UNAVAILABLE.into())
     }
 
     pub fn replace(&mut self, _bindings: &[(String, String)]) -> Result<(), String> {
-        Err("global shortcuts are unavailable: only the macOS backend is implemented".into())
+        Err(UNAVAILABLE.into())
     }
 
     pub fn drain(&self) -> Vec<String> {

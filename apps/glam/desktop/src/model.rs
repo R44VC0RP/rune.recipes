@@ -71,6 +71,7 @@ impl Connection {
             Some("native") => "Native transport",
             Some("sdk") => "Mesh SDK",
             Some("fixture") => "Fixture data",
+            Some(crate::sim::BACKEND) => "Simulated lights",
             Some(other) if !other.is_empty() => other,
             _ => "No backend",
         }

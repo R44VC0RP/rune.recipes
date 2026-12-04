@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::app::{App, Tab, Tone};
 use crate::model::compact;
+use crate::sim::MacOnly;
 use crate::ui::widgets::{
     self, Field, card, card_header, divider, faint, ghost, inline_note, primary, secondary, text_area,
 };
@@ -129,9 +130,11 @@ fn import_card(s: &App, k: &Kit) -> El {
                             .build(k),
                     ),
                 )
-                .child(secondary(k, "Import", !s.is_pending("import_desktop"), |s: &mut App| s.import_desktop())),
+                .child(secondary(k, "Import", !s.is_pending("import_desktop") && s.needs_mac(MacOnly::Import).is_none(), |s: &mut App| {
+                    s.import_desktop()
+                })),
         )
-        .child(faint(k, "Importing disconnects from the lights first."));
+        .child(faint(k, s.needs_mac(MacOnly::Import).unwrap_or("Importing disconnects from the lights first.")));
     if let Some(summary) = &s.settings_panel.import_summary {
         if !summary.is_empty() {
             block = block.child(divider(k)).child(widgets::caption(k, widgets::short(summary, 400)));
@@ -171,7 +174,8 @@ fn preferences_card(s: &App, k: &Kit) -> El {
                 let on_value = *on;
                 let current = s.settings_panel.bools.get(key).copied().unwrap_or(on_value);
                 let key_toggle = key.clone();
-                widgets::switch(k, current, &setting_title(key), move |s: &mut App| {
+                let locked = key == "openapi_enabled" && s.needs_mac(MacOnly::LocalApi).is_some();
+                widgets::switch(k, current, &setting_title(key), !locked, move |s: &mut App| {
                     let next = !s.settings_panel.bools.get(&key_toggle).copied().unwrap_or(on_value);
                     s.settings_panel.bools.insert(key_toggle.clone(), next);
                 })
@@ -210,13 +214,15 @@ fn preferences_card(s: &App, k: &Kit) -> El {
                     .cloned()
                     .unwrap_or_else(|| rune::TextEdit::new(crate::model::pretty(other)));
                 let key_edit = key.clone();
-                block = block.child(setting_text(k, key).py(8.0)).child(text_area(k, &edit, "JSON", 3, move |s: &mut App| {
+                block = block.child(setting_text(k, key, None).py(8.0)).child(text_area(k, &edit, "JSON", 3, move |s: &mut App| {
                     s.settings_panel.json_edits.entry(key_edit.clone()).or_insert_with(|| rune::TextEdit::new(""))
                 }));
                 continue;
             }
         };
-        block = block.child(row().w_full().min_h(48.0).gap(16.0).center_y().child(setting_text(k, key).grow(1.0).shrink()).child(control));
+        // The local API needs the engine on a Mac: with simulated lights its switch is off and says why.
+        let detail = if key == "openapi_enabled" { s.needs_mac(MacOnly::LocalApi) } else { None };
+        block = block.child(row().w_full().min_h(48.0).gap(16.0).center_y().child(setting_text(k, key, detail).grow(1.0).shrink()).child(control));
     }
     block
 }
@@ -234,13 +240,13 @@ fn setting_title(key: &str) -> String {
     }
 }
 
-fn setting_text(k: &Kit, key: &str) -> El {
-    let detail = match key {
+fn setting_text(k: &Kit, key: &str, instead: Option<&str>) -> El {
+    let detail = instead.or(match key {
         "auto_connect" => Some("Connect to the lights when the engine starts."),
         "openapi_enabled" => Some("Serves the engine's compatibility API on this Mac only."),
         "theme" => Some("Takes effect when you save."),
         _ => None,
-    };
+    });
     let mut block = col().gap(1.0).child(text(setting_title(key)).font(k.ty.text_small_medium).color(k.c.text_base));
     if let Some(detail) = detail {
         block = block.child(text(detail).font(k.ty.text_xsmall).color(k.c.text_muted).wrap());

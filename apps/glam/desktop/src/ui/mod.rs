@@ -137,6 +137,10 @@ fn connection_footer(s: &App, k: &Kit) -> El {
     let busy = connection.is_some_and(|c| c.is_busy()) || s.is_pending("connect");
     let (label, tone, detail): (String, Tone, Option<String>) = if s.demo {
         ("Demo".into(), Tone::Warning, Some("Sample lights. Nothing is sent.".into()))
+    } else if s.simulated() {
+        // rune.recipes: the lights live in the page, and the window says so wherever it is.
+        let state = if connection.is_some_and(|c| c.is_connected()) { "In this page only." } else { "Not connected. In this page only." };
+        ("Simulated lights".into(), Tone::Warning, Some(format!("{state} Nothing is sent.")))
     } else if let Some(error) = &s.load_error {
         ("Engine unavailable".into(), Tone::Error, Some(widgets::short(error, 90)))
     } else if busy {
@@ -152,7 +156,7 @@ fn connection_footer(s: &App, k: &Kit) -> El {
     } else {
         ("Starting engine".into(), Tone::Info, None)
     };
-    let lead = if !s.demo && (busy || (connection.is_none() && s.load_error.is_none())) {
+    let lead = if !s.demo && !s.simulated() && (busy || (connection.is_none() && s.load_error.is_none())) {
         Spinner::new().size(10.0).color(k.c.text_muted).build(k)
     } else {
         widgets::dot(widgets::tone_color(k, tone))
@@ -180,7 +184,7 @@ fn connection_footer(s: &App, k: &Kit) -> El {
         let ink = if tone == Tone::Error { k.c.danger.fg } else { k.c.text_faint };
         footer = footer.child(row().w_full().pl(18.0).child(text(detail).font(k.ty.small).color(ink).wrap().grow(1.0).shrink()));
     }
-    let action = if s.demo || busy {
+    let action = if s.demo || s.simulated() || busy {
         None
     } else if let Some(connection) = connection {
         Some(if connection.is_connected() {

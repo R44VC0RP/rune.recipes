@@ -2,7 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+// std's Instant natively; a page clock on wasm32, where std's panics.
+use rune::time::Instant;
 
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx, Waker};
 use serde_json::{Map, Value, json};
@@ -439,7 +442,10 @@ pub struct App {
 impl App {
     pub fn init() -> App {
         let args = rune::extra_args();
-        let demo = args.iter().any(|arg| arg == "--demo");
+        // rune.recipes' still (`--scene web`) is simulated lights: it never reaches the engine,
+        // even without --demo.
+        let web_scene = std::env::args().collect::<Vec<_>>().windows(2).any(|pair| pair[0] == "--scene" && pair[1] == "web");
+        let demo = args.iter().any(|arg| arg == "--demo") || web_scene;
         let autostart = !args.iter().any(|arg| arg == "--no-autostart");
         let home = arg_value("--home").map(PathBuf::from).unwrap_or_else(app_home);
         let headless = std::env::args().any(|arg| {
@@ -506,7 +512,8 @@ impl App {
             open: None,
             camera_devices: None,
             camera_selected: None,
-            camera_service: if demo { None } else { Some(CameraService::new()) },
+            // No camera worker in the demo, nor in a browser (it needs a thread and AVFoundation).
+            camera_service: if demo || cfg!(target_arch = "wasm32") { None } else { Some(CameraService::new()) },
             camera_pending: None,
             camera_pixels: None,
             camera_status: None,
@@ -2689,7 +2696,8 @@ impl App {
     }
 
     pub fn refresh_cameras(&mut self) {
-        if self.demo {
+        // The demo has no camera worker, and neither has a browser (live.rs says why).
+        if self.demo || self.camera_service.is_none() {
             self.camera_devices = None;
             return;
         }
@@ -2983,6 +2991,27 @@ impl App {
                 settings.insert(key.clone(), value.clone());
             }
         }
+    }
+
+    /// rune.recipes: the window on simulated lights (`sim.rs`), as the live instance starts. It
+    /// is not the demo: every request goes to the client, which in a browser is the simulated
+    /// engine (`web_rpc.rs`). Natively (`--demo --scene web`, for the still) there is no client,
+    /// only the same first snapshot.
+    pub fn start_simulated(&mut self) {
+        self.demo = false;
+        self.tab = Tab::Lighting;
+        self.target = "all".into();
+        self.apply_value(crate::sim::Rig::new().snapshot(), true);
+    }
+
+    /// Lights from the simulated engine (rune.recipes), never a real engine's.
+    pub fn simulated(&self) -> bool {
+        self.snapshot.as_ref().is_some_and(|snapshot| snapshot.connection.backend.as_deref() == Some(crate::sim::BACKEND))
+    }
+
+    /// Why a control that needs the Mac and real lights is off with simulated lights.
+    pub fn needs_mac(&self, what: crate::sim::MacOnly) -> Option<&'static str> {
+        self.simulated().then(|| crate::sim::reason(what))
     }
 
     pub fn demo_scene_empty(&mut self) {
@@ -3380,8 +3409,8 @@ fn accelerator_for_carbon(display: &str) -> String {
 }
 
 fn new_id(kind: &str) -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = rune::time::SystemTime::now()
+        .duration_since(rune::time::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     format!("ui-{kind}-{nanos}")

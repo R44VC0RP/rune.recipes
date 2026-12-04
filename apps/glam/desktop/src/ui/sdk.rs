@@ -6,6 +6,7 @@ use rune_kit::Kit;
 
 use crate::app::{App, Tone};
 use crate::model::{SdkArg, SdkKind, SdkMethod};
+use crate::sim::MacOnly;
 use crate::ui::widgets::{
     self, Field, MenuOption, card, card_box, caption, divider, dropdown, empty_state, faint, inline_note, primary,
     text_area,
@@ -18,17 +19,17 @@ pub fn view(s: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         "SDK calls go straight to the lights and can pair, reset or update firmware. Nothing runs until you press Call.",
     ));
     let Some(catalog) = s.sdk_panel.catalog.as_ref() else {
-        let detail = s
-            .sdk_panel
-            .error
-            .clone()
+        let unavailable = s.needs_mac(MacOnly::Sdk);
+        let detail = unavailable
+            .map(str::to_owned)
+            .or_else(|| s.sdk_panel.error.clone())
             .unwrap_or_else(|| "Load the engine's catalog to browse its methods and their parameters.".into());
         return page.child(empty_state(
             k,
             &crate::icons::SDK,
             "Catalog not loaded",
             &detail,
-            Some(primary(k, "Load catalog", !s.is_pending("sdk.catalog"), |s: &mut App| s.load_catalog())),
+            Some(primary(k, "Load catalog", !s.is_pending("sdk.catalog") && unavailable.is_none(), |s: &mut App| s.load_catalog())),
         ));
     };
     if let Some(error) = &s.sdk_panel.error {
@@ -192,7 +193,7 @@ fn arg_field(s: &App, k: &Kit, method: &SdkMethod, arg: &SdkArg, layer: &mut Vec
         SdkKind::Bool => {
             let value = s.sdk_panel.bools.get(&key).copied().unwrap_or(false);
             let toggle = key.clone();
-            row().child(widgets::switch(k, value, &arg.name, move |s: &mut App| {
+            row().child(widgets::switch(k, value, &arg.name, true, move |s: &mut App| {
                 let next = !s.sdk_panel.bools.get(&toggle).copied().unwrap_or(false);
                 s.sdk_panel.bools.insert(toggle.clone(), next);
             }))

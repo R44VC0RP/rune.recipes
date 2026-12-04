@@ -349,8 +349,9 @@ pub fn text_area(
         )
 }
 
-/// A flat switch: accent track when on, neutral track when off, white thumb.
-pub fn switch(k: &Kit, on: bool, label: &str, on_toggle: impl Fn(&mut App) + 'static) -> El {
+/// A flat switch: accent track when on, neutral track when off, white thumb. A disabled one is
+/// dimmed as a disabled slider is, and takes no press.
+pub fn switch(k: &Kit, on: bool, label: &str, enabled: bool, on_toggle: impl Fn(&mut App) + 'static) -> El {
     let thumb = el()
         .key("thumb")
         .size(14.0, 14.0)
@@ -358,14 +359,14 @@ pub fn switch(k: &Kit, on: bool, label: &str, on_toggle: impl Fn(&mut App) + 'st
         .radius(7.0)
         .fill(Color::WHITE)
         .motion(k.motion.control);
-    row()
+    let track = row()
         .role("switch")
         .label(label.to_owned())
         .size(30.0, 18.0)
         .radius(9.0)
         .fill(if on { k.c.bg_accent } else { k.c.layer_03 })
-        .on_press(on_toggle)
-        .child(thumb)
+        .child(thumb);
+    if enabled { track.on_press(on_toggle) } else { track.opacity(0.4).disabled(true) }
 }
 
 /// A fluid slider: fills the space it is given, applies the hand 1:1 and reports the phase so
@@ -681,6 +682,7 @@ pub fn observed(value: Option<&str>) -> String {
     match value {
         None => "Never".into(),
         Some(text) if text.starts_with("demo") => "Sample data".into(),
+        Some(crate::sim::OBSERVED) => "Simulated".into(),
         Some(text) => {
             let cleaned = text.trim_end_matches('Z').replace('T', " ");
             let cleaned = cleaned.split('.').next().unwrap_or(&cleaned).to_owned();

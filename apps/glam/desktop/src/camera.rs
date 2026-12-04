@@ -64,11 +64,6 @@ impl Camera {
     pub fn status(&self) -> CameraStatus {
         self.inner.status()
     }
-
-    /// A cheap shortcut for status().frames while a UI polls for new frames.
-    pub fn frames(&self) -> u64 {
-        self.inner.frames()
-    }
 }
 
 impl Drop for Camera {
@@ -350,10 +345,6 @@ mod platform {
 
         pub(super) fn status(&self) -> CameraStatus {
             self.shared.status()
-        }
-
-        pub(super) fn frames(&self) -> u64 {
-            self.shared.lock().frames
         }
     }
 
@@ -647,13 +638,6 @@ mod platform {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .clone()
-        }
-
-        pub(super) fn frames(&self) -> u64 {
-            self.status
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .frames
         }
     }
 }

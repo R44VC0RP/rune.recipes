@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::app::{App, DeviceConfirmKind, FirmwareScope, Tab, Tone};
 use crate::model::{Caps, Fixture, compact};
+use crate::sim::MacOnly;
 use crate::ui::widgets::{
     self, Field, card, card_box, caption, chip, control_row, danger, divider, empty_state, fact, faint, ghost,
     inline_note, primary, primary_tx, secondary, status,
@@ -55,10 +56,19 @@ pub fn view(s: &App, k: &Kit) -> El {
                     .build(k),
             ),
         )
-        .child(secondary(k, "Scan for lights", !s.is_pending("devices.scan") && !s.is_pending("devices.pair"), |s: &mut App| s.scan()))
+        .child(secondary(
+            k,
+            "Scan for lights",
+            !s.is_pending("devices.scan") && !s.is_pending("devices.pair") && s.needs_mac(MacOnly::Pairing).is_none(),
+            |s: &mut App| s.scan(),
+        ))
         .child(secondary(k, "Read status", !s.is_pending("status"), |s: &mut App| s.request_status("all")));
 
-    let mut page = base.child(toolbar).child(
+    let mut page = base.child(toolbar);
+    if let Some(reason) = s.needs_mac(MacOnly::Pairing) {
+        page = page.child(inline_note(k, Tone::Info, reason).key("pairing-note"));
+    }
+    page = page.child(
         row()
             .key("devices-body")
             .w_full()
@@ -386,8 +396,11 @@ fn manage_section(s: &App, k: &Kit, fixture: &Fixture) -> El {
                         .gap(8.0)
                         .flex_wrap()
                         .child(secondary(k, "Forget…", true, |s: &mut App| s.ask_forget()))
-                        .child(danger(k, "Reset and remove…", true, |s: &mut App| s.ask_remove())),
+                        .child(danger(k, "Reset and remove…", s.needs_mac(MacOnly::Reset).is_none(), |s: &mut App| s.ask_remove())),
                 );
+            if let Some(reason) = s.needs_mac(MacOnly::Reset) {
+                block = block.child(faint(k, reason));
+            }
             if let Some(error) = &s.rename_error {
                 block = block.child(inline_note(k, Tone::Error, error.clone()));
             }
@@ -446,10 +459,11 @@ fn lifecycle_card(s: &App, k: &Kit) -> El {
         actions = actions.child(ghost(k, "Clear", !pairing, |s: &mut App| s.clear_scan_results()));
     }
     let scan_label = if scanning { "Scanning…" } else if has_results { "Scan again" } else { "Scan for lights" };
+    let can_scan = !scanning && !pairing && s.needs_mac(MacOnly::Pairing).is_none();
     actions = actions.child(if first && !has_results {
-        primary(k, scan_label, !scanning && !pairing, |s: &mut App| s.scan())
+        primary(k, scan_label, can_scan, |s: &mut App| s.scan())
     } else {
-        secondary(k, scan_label, !scanning && !pairing, |s: &mut App| s.scan())
+        secondary(k, scan_label, can_scan, |s: &mut App| s.scan())
     });
     let network_name = if network.name.is_empty() { "your network".to_owned() } else { network.name.clone() };
     block = block.child(
@@ -470,6 +484,9 @@ fn lifecycle_card(s: &App, k: &Kit) -> El {
             )
             .child(actions),
     );
+    if let Some(reason) = s.needs_mac(MacOnly::Pairing) {
+        block = block.child(inline_note(k, Tone::Info, reason));
+    }
     if scanning {
         block = block.child(
             row()
@@ -628,7 +645,9 @@ fn firmware_card(s: &App, k: &Kit) -> El {
     let unconfirmed_job = s.snapshot.as_ref().is_some_and(|snapshot| {
         snapshot.jobs.iter().any(|job| job.get("state").and_then(Value::as_str) == Some("unconfirmed"))
     });
-    let busy = pending || active_job;
+    // With simulated lights nothing here can run: the steps stay off and the card says why.
+    let unavailable = s.needs_mac(MacOnly::Firmware);
+    let busy = pending || active_job || unavailable.is_some();
     let scope_picker = SegmentedControl::new(&["Selected light", "All lights"], Some(if f.scope == FirmwareScope::All { 1 } else { 0 }))
         .width(Some(240.0))
         .on_pick(|s: &mut App, index: usize, tx: &mut Tx| {
@@ -695,6 +714,9 @@ fn firmware_card(s: &App, k: &Kit) -> El {
         pipeline = pipeline.child(Spinner::new().size(10.0).color(k.c.text_muted).build(k));
     }
     block = block.child(pipeline);
+    if let Some(reason) = unavailable {
+        block = block.child(inline_note(k, Tone::Info, reason));
+    }
     if f.components.iter().all(|component| !["ctr", "dr", "ble"].contains(&component.as_str())) {
         block = block.child(inline_note(k, Tone::Info, "Only BT or RF is selected, so this can be checked and downloaded but not installed."));
     }

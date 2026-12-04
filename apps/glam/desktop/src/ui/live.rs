@@ -5,12 +5,15 @@ use rune::{El, col, el, icon, row, text};
 use rune_kit::{Kit, Spinner};
 
 use crate::app::{App, Tone};
+use crate::sim::MacOnly;
 use crate::ui::widgets::{self, MenuOption, card, caption, dropdown, faint, ghost, inline_note, primary, secondary};
 
 pub fn view(s: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let running = s.camera_running();
     let pending = s.camera_pending.as_deref();
-    let live = !s.demo;
+    // With simulated lights (rune.recipes) there is no camera to open, and the page says so.
+    let unavailable = s.needs_mac(MacOnly::Camera);
+    let live = !s.demo && unavailable.is_none();
 
     let cameras = s.cameras();
     let selected = cameras.iter().position(|device| Some(device.id.as_str()) == s.camera_selected.as_deref());
@@ -78,6 +81,8 @@ pub fn view(s: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         None => {
             let (title, detail) = if s.demo {
                 ("Camera preview isn't part of the demo", "Run the app normally to monitor a camera.")
+            } else if let Some(reason) = unavailable {
+                ("Live View needs the Mac app", reason)
             } else if running {
                 ("Waiting for the first frame", "")
             } else {

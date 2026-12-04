@@ -1,7 +1,17 @@
 //! Explicit demonstration data. This module is only reachable with --demo; normal launches
-//! never construct these fixtures and never present them as hardware.
+//! never construct these fixtures and never present them as hardware. `web` is rune.recipes'
+//! start: simulated lights (`sim.rs`), named so in the window.
 
 use serde_json::{Value, json};
+
+use crate::app::App;
+
+/// The window as rune.recipes shows it: its still (`--demo --scene web`) and the live
+/// instance's first frame (`web.rs`), on simulated lights with the key light selected.
+pub fn web(s: &mut App) {
+    s.start_simulated();
+    s.select_target("halo-key".into());
+}
 
 pub fn snapshot() -> Value {
     json!({
