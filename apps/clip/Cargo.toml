@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "563be4feacd80ab4b507a6deaef93afe1879321a" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "563be4feacd80ab4b507a6deaef93afe1879321a" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libc = "0.2"
@@ -52,6 +52,16 @@ windows = { version = "0.62", features = [
     "Win32_System_WinRT", "Win32_System_SystemInformation", "Win32_Media_MediaFoundation", "Win32_Media_Audio",
 ] }
 gif = "0.14"
+
+# Rune's patched crates at the same rev: a dependency's [patch] doesn't reach this crate.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "1f3a963069563315d5488fd8d3c26270d870f40c" }
 
 [build-dependencies]
 cc = "1"
