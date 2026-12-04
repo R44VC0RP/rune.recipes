@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tomllib
 import urllib.error
@@ -33,13 +34,27 @@ from pathlib import Path
 
 SITE = {
     "name": "rune.recipes",
-    "title": "rune.recipes · Apps made with Rune",
+    "title": "rune.recipes · Apps by Ryan Vogel, made with Rune",
     "url": "https://rune.recipes/",
     "repo": "https://github.com/R44VC0RP/rune.recipes",
     "rune": "https://github.com/anomalyco/rune",
 }
-# The header's one sentence, with [label](url) links.
-INTRO = f"Apps made with [Rune]({SITE['rune']}), a Rust UI framework with its own GPU renderer, all in [one repo]({SITE['repo']})."
+# Whose shelf it is, and where else he is. His picture is site/assets/ryanvogel.jpg (square);
+# the build writes the page's copy, PICTURE_SIZE pixels a side, to img/ryanvogel.jpg.
+AUTHOR = {
+    "name": "Ryan Vogel",
+    "handle": "@ryanvogel",
+    "x": "https://x.com/ryanvogel",
+    "youtube": "https://youtube.com/@vogeldev",
+    "site": "https://ryan.ceo",
+    "github": "https://github.com/R44VC0RP",
+    "picture": "img/ryanvogel.jpg",
+}
+PICTURE_SIZE = 128
+# The header's one sentence, in his words, with [label](url) links; and the same in the third
+# person, for descriptions and link previews.
+INTRO = f"Apps I make with [Rune]({SITE['rune']}), a Rust UI framework with its own GPU renderer, all in [one repo]({SITE['repo']})."
+ABOUT = "Apps Ryan Vogel makes with Rune, a Rust UI framework with its own GPU renderer, all in one repo."
 
 PLATFORMS = {"macos": "macOS", "ios": "iOS", "windows": "Windows", "linux": "Linux", "android": "Android", "web": "Web"}
 REQUIRED = ("name", "slug", "tagline", "description", "status", "platforms", "path")
@@ -174,6 +189,24 @@ def live(entry, folder, root, shots):
     return {"path": f"{slug}/", "crate": str(crate.relative_to(root)), "size": size}, shot
 
 
+def picture(source, out):
+    """The author's picture at PICTURE_SIZE, cropped square, as a small JPEG (ImageMagick, else
+    macOS's sips, which keeps the file's profiles and comes out larger)."""
+    if not source.is_file():
+        fail(f"no picture at {source}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    w, h = size(source)
+    side, n = str(min(w, h)), str(PICTURE_SIZE)
+    if shutil.which("magick"):
+        run = ["magick", str(source), "-resize", f"{n}x{n}^", "-gravity", "center", "-extent", f"{n}x{n}", "-strip", "-quality", "80", str(out)]
+    elif shutil.which("sips"):
+        run = ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "60", "--cropToHeightWidth", side, side, "-Z", n, str(source), "--out", str(out)]
+    else:
+        fail("the author's picture needs ImageMagick's magick or macOS's sips")
+    if subprocess.run(run, capture_output=True).returncode != 0 or not out.is_file():
+        fail(f"couldn't write {out} from {source}")
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
@@ -226,7 +259,8 @@ def main():
         apps.append(app)
     # Released apps first, then by name.
     apps.sort(key=lambda a: (not a["released"], a["name"].casefold()))
-    catalog = {"site": {**SITE, "intro": INTRO}, "apps": apps}
+    picture(Path(__file__).resolve().parent / "assets" / "ryanvogel.jpg", shots.parent / AUTHOR["picture"])
+    catalog = {"site": {**SITE, "intro": INTRO, "about": ABOUT, "author": AUTHOR}, "apps": apps}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(

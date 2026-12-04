@@ -8,6 +8,7 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111112">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
+<meta name="author" content="{{author}}">
 <link rel="canonical" href="{{url}}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{{name}}">
@@ -20,6 +21,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{{card_alt}}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="{{handle}}">
+<meta name="twitter:creator" content="{{handle}}">
 <meta name="twitter:title" content="{{title}}">
 <meta name="twitter:description" content="{{description}}">
 <meta name="twitter:image" content="{{url}}og.png">
@@ -28,6 +31,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt">
+<!-- jsonld -->
 <!-- The Rune app reads the same files, so the page and the canvas share one download. -->
 <link rel="preload" href="fonts/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/Inter-Medium.ttf" as="font" type="font/ttf" crossorigin>
@@ -52,9 +56,13 @@ body{margin:0}
 .page a:hover{text-decoration-color:var(--text)}
 .page a:focus-visible{outline:2px solid var(--rune-focus);outline-offset:2px;border-radius:2px}
 .top{padding:32px 0 28px}
-.top p,.tagline{font-size:18px;line-height:28px;max-width:640px}
+.top .intro,.tagline{font-size:18px;line-height:28px;max-width:640px}
 @media(max-width:559px){.tagline{font-size:16px;line-height:24px}}
-.top p{color:var(--text2)}
+.top .intro{margin-top:12px;color:var(--text2)}
+.title{display:flex;align-items:center;gap:10px}
+.me{display:block;flex:none;width:28px;height:28px;border-radius:50%;background:var(--line)}
+.by{margin-top:2px;font-size:14px;line-height:22px;color:var(--text2)}
+.elsewhere{display:flex;flex-wrap:wrap;column-gap:20px}
 .app{border-top:1px solid var(--line);padding:24px 0}
 .meta{margin-top:2px;font-size:14px;line-height:22px;color:var(--text2)}
 .app>div+div{margin-top:8px}
@@ -75,7 +83,8 @@ body{margin:0}
 .meta span{display:block}
 .meta span+span::before{content:none}
 .page footer{padding-bottom:56px}
-.page footer a{grid-column:2;justify-self:start}
+.top .intro{margin-top:0}
+.page footer .elsewhere{grid-column:2}
 }
 </style>
 </head>

@@ -1,12 +1,14 @@
 //! What `build.sh` renders headless besides the page: the 1200×630 card link previews show
-//! (`--scene card`) and the icon (`--scene icon`, at each size it's taken).
+//! (`--scene card`: his picture, the site's name and his byline over the sentence and the apps'
+//! names) and the icon (`--scene icon`, at each size it's taken).
 
 use rune::{Cx, El, TextStyle, col, row, text};
 
 use crate::tokens::ink;
+use crate::view::{byline, portrait};
 use crate::{CATALOG, State};
 
-pub fn card(cx: &mut Cx<State>) -> El {
+pub fn card(s: &State, cx: &mut Cx<State>) -> El {
     let ink = ink(cx.system_dark());
     let mut names = row().key("names").w_full().flex_wrap().gap(36.0);
     for app in &CATALOG.apps {
@@ -15,9 +17,13 @@ pub fn card(cx: &mut Cx<State>) -> El {
     // The root lays out at its content's height (`web_document`), so the card inside it takes
     // its own: 1200×630 at any width.
     let w = cx.layout_size("art").map_or(1200.0, |s| s[0]);
+    // Whose it is first: his picture, the site's name, and the byline.
+    let who = col().key("card-who")
+        .child(text(CATALOG.site.name.as_str()).key("card-name").font(TextStyle::new(60.0, 500.0).lh(72.0).tracking(-1.0)).color(ink.text))
+        .child(byline("card-byline", TextStyle::new(32.0, 400.0).lh(40.0), ink).mt(4.0));
     let top = col().key("card-top").w_full()
-        .child(text(CATALOG.site.name.as_str()).key("card-name").font(TextStyle::new(64.0, 500.0).lh(76.0).tracking(-1.0)).color(ink.text))
-        .child(text(CATALOG.site.intro_plain()).key("card-intro").font(TextStyle::new(34.0, 400.0).lh(48.0)).color(ink.text2).wrap().max_w(980.0).mt(20.0));
+        .child(row().key("card-head").gap(28.0).center_y().child(portrait(s, "card-portrait", 112.0, ink)).child(who))
+        .child(text(CATALOG.site.intro_plain()).key("card-intro").font(TextStyle::new(34.0, 400.0).lh(48.0)).color(ink.text2).wrap().max_w(1000.0).mt(36.0));
     col().key("art").w_full().child(col().key("card").w_full().h(w * 630.0 / 1200.0).justify_between().fill(ink.bg).padding(80.0).child(top).child(names))
 }
 

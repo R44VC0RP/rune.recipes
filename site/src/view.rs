@@ -18,7 +18,7 @@ pub fn page(s: &State, cx: &mut Cx<State>) -> El {
         apps = apps.child(hairline(&format!("{}-rule", app.slug), ink)).child(entry(i, app, shot, s.open == Some(i), bp, ink));
     }
     let frame = col().key("frame").w_full().max_w(CONTENT + 2.0 * gutter).px(gutter)
-        .child(header(bp, ink))
+        .child(header(s, bp, ink))
         .child(apps)
         .child(hairline("end-rule", ink))
         .child(footer(bp, ink));
@@ -42,12 +42,36 @@ fn hairline(key: &str, ink: Ink) -> El {
     el().key(key).w_full().h(1.0).fill(ink.line).a11y_hidden()
 }
 
-fn header(bp: Bp, ink: Ink) -> El {
+/// His picture, round, `side` points across; the name beside it says who it is.
+pub fn portrait(s: &State, key: &str, side: f32, ink: Ink) -> El {
+    let mut pic = el().key(key).size(side, side).radius(side / 2.0).fill(ink.line).a11y_hidden();
+    if let Some(image) = &s.picture {
+        pic = pic.pixels_fit(image.pixels(), SurfaceFit::Fill);
+    }
+    pic
+}
+
+/// "by Ryan Vogel · @ryanvogel", the handle a link to his X.
+pub fn byline(key: &str, style: rune::TextStyle, ink: Ink) -> El {
+    let author = &CATALOG.site.author;
+    let by = format!("by {} · {}", author.name, author.handle);
+    let at = by.len() - author.handle.len()..by.len();
+    rich(by.clone(), vec![Span::new(at.start, at.end).color(ink.text).underline(ink.underline)])
+        .key(key).font(style).color(ink.text2).wrap().selectable(true)
+        .link(Link::new(at, author.x.clone()).hover(LinkPaint::new().underline(ink.text)))
+        .on_link(open)
+}
+
+fn header(s: &State, bp: Bp, ink: Ink) -> El {
     let site = &CATALOG.site;
     let name = text(site.name.as_str()).key("name").role("heading").level(1).font(NAME).color(ink.text).selectable(true);
+    let title = row().key("title").gap(10.0).center_y().child(portrait(s, "portrait", PORTRAIT, ink)).child(name);
+    let label = col().key("top-label").child(title).child(byline("byline", SMALL, ink).mt(2.0));
     let intro = linked("intro", &site.intro, LEAD, ink).max_w(MEASURE);
     let (top, bottom) = if bp.wide() { (56.0, 40.0) } else { (32.0, 28.0) };
-    split("top", bp, col().key("top-label").child(name), col().key("top-body").child(intro)).role("banner").pt(top).pb(bottom)
+    let body = col().key("top-body").child(intro);
+    let body = if bp.wide() { body } else { body.mt(12.0) };
+    split("top", bp, label, body).role("banner").pt(top).pb(bottom)
 }
 
 fn entry(i: usize, app: &App, shot: Option<&rune::Image>, open: bool, bp: Bp, ink: Ink) -> El {
@@ -111,11 +135,16 @@ fn entry(i: usize, app: &App, shot: Option<&rune::Image>, open: bool, bp: Bp, in
     split(slug, bp, label, body).role("article").label(app.name.as_str()).py(py)
 }
 
+/// Where else he is: X, YouTube, his site, and the repo on GitHub.
 fn footer(bp: Bp, ink: Ink) -> El {
-    let repo = &CATALOG.site.repo;
-    let shown = repo.trim_start_matches("https://");
+    let site = &CATALOG.site;
+    let author = &site.author;
+    let mut elsewhere = row().key("elsewhere").gap(20.0);
+    for (key, label, url) in [("x", "X", &author.x), ("youtube", "YouTube", &author.youtube), ("site", "ryan.ceo", &author.site), ("github", "GitHub", &site.repo)] {
+        elsewhere = elsewhere.child(link(key, label, label, url, SMALL, ink));
+    }
     let label = col().key("end-label");
-    let body = col().key("end-body").child(link("repo", shown, shown, repo, SMALL, ink));
+    let body = col().key("end-body").child(elsewhere);
     split("end", bp, label, body).role("contentinfo").pt(24.0).pb(if bp.wide() { 56.0 } else { 40.0 })
 }
 

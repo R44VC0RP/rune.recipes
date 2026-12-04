@@ -16,8 +16,20 @@ pub struct Site {
     /// The document's title.
     pub title: String,
     pub repo: String,
-    /// The header's sentence, with `[label](url)` links.
+    /// The header's sentence, in the author's words, with `[label](url)` links.
     pub intro: String,
+    pub author: Author,
+}
+
+/// Whose shelf it is: his name, X handle, links, and his picture beside the page.
+#[derive(Deserialize)]
+pub struct Author {
+    pub name: String,
+    pub handle: String,
+    pub x: String,
+    pub youtube: String,
+    pub site: String,
+    pub picture: String,
 }
 
 impl Site {

@@ -11,6 +11,7 @@
 <script>{const c=document.documentElement.classList;if(new URLSearchParams(location.search).has('embed'))c.add('embed');if('gpu' in navigator)c.add('live')}</script>
 <title>{{title}}</title>
 <meta name="description" content="{{tagline}} {{description}}">
+<meta name="author" content="{{author}}">
 <link rel="canonical" href="{{url}}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="rune.recipes">
@@ -23,6 +24,8 @@
 <meta property="og:image:height" content="{{image_height}}">
 <meta property="og:image:alt" content="{{alt}}">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="{{handle}}">
+<meta name="twitter:creator" content="{{handle}}">
 <meta name="twitter:title" content="{{title}}">
 <meta name="twitter:description" content="{{tagline}} {{description}}">
 <meta name="twitter:image" content="{{image}}">
@@ -30,6 +33,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="manifest" href="../manifest.webmanifest">
+<!-- jsonld -->
 <style>
 @font-face{font-family:Inter;src:url(../fonts/Inter-Regular.ttf) format("truetype");font-weight:400;font-display:swap}
 @font-face{font-family:Inter;src:url(../fonts/Inter-Medium.ttf) format("truetype");font-weight:500;font-display:swap}
@@ -42,7 +46,8 @@ a{color:var(--text);text-decoration:underline 1px var(--underline);text-underlin
 a:hover{text-decoration-color:var(--text)}
 a:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:2px}
 .bar{box-sizing:border-box;height:49px;display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);font-size:14px;line-height:22px;white-space:nowrap}
-.bar .home{font-weight:500;text-decoration:none}
+.bar .home{display:flex;align-items:center;gap:8px;font-weight:500;text-decoration:none}
+.bar .me{display:block;flex:none;width:24px;height:24px;border-radius:50%;background:var(--line)}
 .bar .name{color:var(--text2)}
 .bar .links{margin-left:auto;display:flex;gap:16px}
 .page{box-sizing:border-box;max-width:988px;margin:0 auto;padding:32px 20px 56px}
@@ -66,7 +71,7 @@ a:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:2
 </style>
 </head>
 <body>
-<header class="bar"><a class="home" href="../">rune.recipes</a><span class="name">{{name}}</span><span class="links"><!-- links --></span></header>
+<header class="bar"><a class="home" href="../"><img class="me" src="../{{picture}}" width="24" height="24" alt="">rune.recipes</a><span class="name">{{name}}</span><span class="links"><!-- links --></span></header>
 <main class="page">
 <!-- still -->
 <h1>{{name}}</h1>

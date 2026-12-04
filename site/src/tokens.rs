@@ -45,6 +45,8 @@ pub const GAP: f32 = 40.0;
 /// Text stops at this width; screenshots take the whole column.
 pub const MEASURE: f32 = 640.0;
 pub const RADIUS: f32 = 8.0;
+/// The author's picture in the header: as tall as the name's line.
+pub const PORTRAIT: f32 = 28.0;
 
 /// The page's widths: under 560 a phone's (smaller gutters), from 768 two columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

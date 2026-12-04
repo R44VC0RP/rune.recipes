@@ -34,6 +34,8 @@ pub struct State {
     /// Each app's screenshot, and its dark version, by the catalog's order; `None` for an app
     /// without one.
     shots: Vec<Option<(Image, Option<Image>)>>,
+    /// The author's picture, for the header and the card.
+    picture: Option<Image>,
     images: Option<ImageCache>,
     /// The live app running in place of its still (`bridge`), by the catalog's order.
     open: Option<usize>,
@@ -42,7 +44,7 @@ pub struct State {
 }
 
 fn init() -> State {
-    State { mode: Mode::Page, shots: Vec::new(), images: None, open: None, width: 0.0 }
+    State { mode: Mode::Page, shots: Vec::new(), picture: None, images: None, open: None, width: 0.0 }
 }
 
 /// The screenshots are asked for at once: there are few, and the page shows them all.
@@ -50,13 +52,14 @@ fn setup(s: &mut State, waker: Waker) {
     let cache = ImageCache::new(waker);
     let file = |src: &str| cache.file(src, 700.0, 2.0);
     s.shots = CATALOG.apps.iter().map(|a| a.shot.as_ref().map(|shot| (file(&shot.src), shot.dark.as_deref().map(file)))).collect();
+    s.picture = Some(file(&CATALOG.site.author.picture));
     s.images = Some(cache);
 }
 
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     match s.mode {
         Mode::Page => view::page(s, cx),
-        Mode::Card => art::card(cx),
+        Mode::Card => art::card(s, cx),
         Mode::Icon => art::icon(cx),
     }
 }

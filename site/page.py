@@ -72,6 +72,19 @@ def app_html(app):
 </article>"""
 
 
+def jsonld(site):
+    """The site and whose it is, as JSON-LD for search engines."""
+    a = site["author"]
+    data = {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": site["name"],
+        "url": site["url"],
+        "author": {"@type": "Person", "name": a["name"], "url": a["x"], "sameAs": [a["x"], a["youtube"], a["site"], a["github"]]},
+    }
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/") + "</script>"
+
+
 def live_page(app, site, template, out):
     """<slug>/index.html: the app full window (or, with ?embed, in place of its still), over a
     plain page with its still, text and links."""
@@ -94,9 +107,12 @@ def live_page(app, site, template, out):
         "image_width": str(shot["width"]),
         "image_height": str(shot["height"]),
         "alt": shot["alt"],
+        "author": site["author"]["name"],
+        "handle": site["author"]["handle"],
+        "picture": site["author"]["picture"],
         "version": h.hexdigest()[:12],
     }
-    page = template.replace("<!-- links -->", "".join(links))
+    page = template.replace("<!-- links -->", "".join(links)).replace("<!-- jsonld -->", jsonld(site))
     page = page.replace("<!-- still -->", picture(shot, "../", lazy=False))
     page = page.replace("<!-- poster -->", f'<img src="../{e(shot["src"])}" alt="">')
     for key, value in fields.items():
@@ -115,17 +131,22 @@ def main():
     out = Path(sys.argv[3])
     site, apps = catalog["site"], catalog["apps"]
     url, repo = site["url"], site["repo"]
-    intro = plain(site["intro"])
-    description = f"{intro.rstrip('.')}: {names(apps)}."
+    intro, author = plain(site["intro"]), site["author"]
+    description = f"{site['about'].rstrip('.')}: {names(apps)}."
+    e = escape
+    elsewhere = [("X", author["x"]), ("YouTube", author["youtube"]), ("ryan.ceo", author["site"]), ("GitHub", repo)]
     body = f"""<div class="page" data-rune-static>
 <header class="top">
-<h1>{escape(site["name"])}</h1>
-<p>{linked(site["intro"])}</p>
+<div class="who">
+<div class="title"><img class="me" src="{e(author["picture"])}" width="28" height="28" alt=""><h1>{e(site["name"])}</h1></div>
+<p class="by">by {e(author["name"])} · <a href="{e(author["x"])}"{NEW_TAB}>{e(author["handle"])}</a></p>
+</div>
+<p class="intro">{linked(site["intro"])}</p>
 </header>
 <main>
 {chr(10).join(app_html(a) for a in apps)}
 </main>
-<footer><a href="{escape(repo)}"{NEW_TAB}>{escape(repo.removeprefix("https://"))}</a></footer>
+<footer><p class="elsewhere">{"".join(f'<a href="{e(link)}"{NEW_TAB}>{e(label)}</a>' for label, link in elsewhere)}</p></footer>
 </div>"""
     # The app's files change together; the page asks for this build's.
     h = hashlib.sha256()
@@ -136,10 +157,12 @@ def main():
         "name": site["name"],
         "description": description,
         "url": url,
-        "card_alt": f"{site['name']}: {intro} {', '.join(a['name'] for a in apps)}",
+        "card_alt": f"{author['name']}'s picture beside {site['name']}, by {author['name']} · {author['handle']}. {intro} {', '.join(a['name'] for a in apps)}",
+        "author": author["name"],
+        "handle": author["handle"],
         "version": h.hexdigest()[:12],
     }
-    page = template.replace("<!-- body -->", body)
+    page = template.replace("<!-- body -->", body).replace("<!-- jsonld -->", jsonld(site))
     for key, value in fields.items():
         page = page.replace("{{" + key + "}}", escape(value))
     left = re.findall(r"\{\{\w+\}\}", page)
@@ -161,7 +184,18 @@ def main():
         + "</urlset>\n",
         encoding="utf-8",
     )
-    llms = [f"# {site['name']}", "", f"> {intro}", "", f"The source of every app is in {repo}, each in its own folder under `apps/`.", "", "## Apps", ""]
+    llms = [
+        f"# {site['name']}",
+        "",
+        f"> {site['about']}",
+        "",
+        f"By {author['name']} ({author['handle']}): [X]({author['x']}), [YouTube]({author['youtube']}), [{author['site'].removeprefix('https://')}]({author['site']}), [GitHub]({author['github']}).",
+        "",
+        f"The source of every app is in {repo}, each in its own folder under `apps/`.",
+        "",
+        "## Apps",
+        "",
+    ]
     for a in apps:
         extra = f" Download: {a['download']}" if a["download"] else ""
         if a["live"]:

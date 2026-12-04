@@ -35,7 +35,9 @@ for the headless renders.
 and `page.py` writes the HTML from it, so adding an app is a matter of adding its TOML. An app's
 screenshot comes from its entry's optional `screenshot` path. Without one, the build uses the
 first local image in the app's README, then the first image in its `shots/`, `docs/images/` or
-`docs/` folder; an app with a `[web]` table shows its still instead (see below). An app gets a Download button when the release feed has a stable DMG for it
+`docs/` folder; an app with a `[web]` table shows its still instead (see below). Ryan's picture in
+the header, the live pages' bar and the link card is `assets/ryanvogel.jpg`: replace that one
+square image (at least 128 px) to change it, and the build writes the page's copy. An app gets a Download button when the release feed has a stable DMG for it
 (`release/publish.sh` writes the feed; the build reads it over the network, and `SITE_OFFLINE=1`
 skips that), or when its entry has an explicit `download` URL.
 
