@@ -57,7 +57,9 @@ pub fn plan(clicks: &[(f64, f64, f64)], view: impl Fn(f64) -> [f64; 4], from: f6
 
 fn ease(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
-    x * x * x * (x * (6.0 * x - 15.0) + 10.0)
+    // Rounding takes the curve a hair past 1 just short of x = 1, and a zoom eased past its
+    // end dips under 1×, where `clamp_center`'s range turns over and panics.
+    (x * x * x * (x * (6.0 * x - 15.0) + 10.0)).clamp(0.0, 1.0)
 }
 
 /// Scale and centre at `t`.
