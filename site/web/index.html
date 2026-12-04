@@ -47,6 +47,9 @@ body{margin:0}
 ::selection{background:var(--rune-selection)}
 /* Over the Rune page's canvas and mirror (boot.js): the HTML copy's pictures over its boxes, and a
    live app over its still, shown once the app has drawn. */
+/* Rune keeps a taller WebGPU band surface when the viewport shrinks vertically (should_reconfigure_surface)
+   while shrinking canvas.style.height; cover + top-left keeps 1:1 pixels instead of squashing text. */
+[data-rune-band]>canvas{object-fit:cover;object-position:0 0}
 .rune-still,.rune-me{position:absolute;z-index:9;pointer-events:none}
 .rune-still img{display:block;width:100%;height:100%;border-radius:8px;outline:1px solid var(--line);outline-offset:-1px}
 .rune-me img{display:block;width:100%;height:100%;border-radius:7px}
