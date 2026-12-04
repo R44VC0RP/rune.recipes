@@ -866,8 +866,9 @@ fn remove_working_path(repo_path: &Path, rel_path: &str, permanently: bool) -> R
         return move_to_trash(&path, &trash_dir);
     }
 
-    // Windows has no per-user Trash directory, so a soft discard still removes the path.
-    #[cfg(windows)]
+    // Windows has no per-user Trash directory, so a soft discard still removes the path (as it
+    // would in the browser build, which never gets here: it has no disk).
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = permanently;
 
     if metadata.file_type().is_dir() {

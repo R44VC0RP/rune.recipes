@@ -40,6 +40,11 @@ pub enum GitError {
     Io(#[from] std::io::Error),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
+    /// In the browser build: what needs the machine (files, processes, the network) and why it
+    /// can't happen there.
+    #[cfg(target_arch = "wasm32")]
+    #[error("{0}")]
+    Unavailable(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, GitError>;

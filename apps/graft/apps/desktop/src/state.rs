@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn copy_to_clipboard(text: &str) {
     #[cfg(target_os = "macos")]
     let cmd = ("pbcopy", &[][..]);
@@ -36,6 +37,7 @@ pub fn copy_to_clipboard(text: &str) {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn open_external_url(url: &str) {
     #[cfg(target_os = "macos")]
     let res = std::process::Command::new("open").arg(url).spawn();
@@ -48,6 +50,11 @@ pub fn open_external_url(url: &str) {
         tracing::warn!(%err, "failed to open url");
     }
 }
+
+// In the browser: the page's clipboard, and links the demo repository can't honour said so.
+#[cfg(target_arch = "wasm32")]
+pub use crate::web::{copy_to_clipboard, open_external_url};
+
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -363,6 +370,9 @@ pub struct ToastNotice {
 }
 
 /// Commands dispatched from UI thread to the background git/GitHub worker thread.
+// In the browser the demo repository's worker (`web_git.rs`) answers without every detail a
+// command carries (no disk, no network), and nothing there bootstraps from disk.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[derive(Clone, Debug)]
 pub enum BgCommand {
     BootstrapApp { initial_path: Option<PathBuf> },
@@ -488,6 +498,9 @@ pub enum BgCommand {
 }
 
 /// Events sent back from background worker thread to the Rune UI thread.
+// The browser's demo worker never bootstraps from disk, reports network progress, discovers a
+// `gh` account or watches files.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[derive(Clone, Debug)]
 pub enum BgEvent {
     AppBootstrapped {
@@ -1448,6 +1461,7 @@ impl AppState {
     }
 
     /// Populate rich realistic demo state for headless snapshots and automated visual checks.
+    #[cfg(not(target_arch = "wasm32"))]
     #[allow(clippy::single_range_in_vec_init)]
     pub fn load_demo_fixture(&mut self, dark: bool) {
         self.fixture_mode = true;

@@ -10,3 +10,12 @@ path = "apps/graft"
 bundle_id = "dev.vogel.graft"
 package = "graft"
 version_manifest = "apps/desktop/Cargo.toml"
+
+# A live instance on rune.recipes: site/README.md, "Giving an app a live instance".
+[web]
+crate = "web"
+size = [1280, 820]
+still_light = "docs/still-light.png"
+still_dark = "docs/still-dark.png"
+still_alt = "Graft's window on its own repository: five changed files on a feature branch, some lines staged, and the first file's diff with word highlights"
+still_command = "cargo run -p graft -- --scene web --theme dark --size 1280x820 --scale 2 --settle --snap docs/still-dark.png && cargo run -p graft -- --scene web-light --theme light --size 1280x820 --scale 2 --settle --snap docs/still-light.png"

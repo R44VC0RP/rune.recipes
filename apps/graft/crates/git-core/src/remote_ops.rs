@@ -318,7 +318,7 @@ fn base64_encode(bytes: &[u8]) -> String {
 }
 
 /// `.gitignore` content for a name from `gitignore_templates`.
-fn gitignore_template_content(template: Option<&str>) -> Option<&'static str> {
+pub fn gitignore_template_content(template: Option<&str>) -> Option<&'static str> {
     match template? {
         "Rust" => Some(GITIGNORE_RUST),
         "Node" => Some(GITIGNORE_NODE),
@@ -333,7 +333,7 @@ fn gitignore_template_content(template: Option<&str>) -> Option<&'static str> {
 }
 
 /// `LICENSE` content for a name from `license_templates`.
-fn license_template_content(template: Option<&str>) -> Option<&'static str> {
+pub fn license_template_content(template: Option<&str>) -> Option<&'static str> {
     match template? {
         "MIT License" => Some(LICENSE_MIT),
         "Apache License 2.0" => Some(LICENSE_APACHE_2_0),

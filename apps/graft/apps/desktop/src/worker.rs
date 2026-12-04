@@ -1,28 +1,41 @@
 //! Background Git & GitHub worker thread + debounced filesystem watcher (`notify`).
 //! Keeps all I/O completely off the Rune 120 Hz render thread.
+//!
+//! In the browser (wasm32) there are no threads, processes or files: the same channels are
+//! answered on the UI thread, inside `poll`, by the in-memory demo repository (`web_git.rs`).
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
+use std::sync::mpsc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
 use git_core::*;
+#[cfg(not(target_arch = "wasm32"))]
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use rune::{Tx, Waker};
 
 use crate::state::{AppState, Banner, BgCommand, BgEvent, Foldout};
 
 /// Quiet period a burst of filesystem changes must reach before the UI is told to refresh.
+#[cfg(not(target_arch = "wasm32"))]
 const FS_DEBOUNCE: Duration = Duration::from_millis(400);
 /// How often the worker checks the debounce deadline while a repository is watched.
+#[cfg(not(target_arch = "wasm32"))]
 const FS_TICK: Duration = Duration::from_millis(50);
 /// Commits read per History page, and per side of Compare to Branch.
+#[cfg(not(target_arch = "wasm32"))]
 const COMMIT_PAGE: usize = 100;
 // A rejected-push banner clears once either of these successes lands.
 const PUSH_SUCCEEDED: &str = "Pushed to origin";
 const PULL_SUCCEEDED: &str = "Pulled from origin";
 
 /// Spawn the background worker thread and wire channels onto `AppState`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn start_worker(s: &mut AppState, waker: Waker) {
     let (cmd_tx, cmd_rx) = mpsc::channel::<BgCommand>();
     let (event_tx, event_rx) = mpsc::channel::<BgEvent>();
@@ -35,6 +48,18 @@ pub fn start_worker(s: &mut AppState, waker: Waker) {
     if let Err(err) = spawned {
         tracing::error!(%err, "failed to spawn graft-worker");
     }
+}
+
+/// The browser's worker: the same channels, answered by the demo repository (`web_git.rs`) on
+/// the UI thread when `poll` drains them. It never needs waking: what asks for it runs in a
+/// handler, and Rune polls again after every handler.
+#[cfg(target_arch = "wasm32")]
+pub fn start_worker(s: &mut AppState, _waker: Waker) {
+    let (cmd_tx, cmd_rx) = mpsc::channel::<BgCommand>();
+    let (event_tx, event_rx) = mpsc::channel::<BgEvent>();
+    s.bg_tx = Some(cmd_tx);
+    s.bg_rx = Some(event_rx);
+    crate::web_git::attach(cmd_rx, event_tx);
 }
 
 /// Drain all pending `BgEvent`s on the UI thread inside `poll`. Returns true if visible state changed.
@@ -51,12 +76,31 @@ pub fn drain_events(s: &mut AppState, t: f64, tx: &mut Tx) -> bool {
 
     auto_fetch(s, t);
 
+    // In the browser the demo repository answers here; an answer can ask again (a refresh asks
+    // for the selected file's diff), so it runs until it has nothing left, a few rounds at most.
+    #[cfg(target_arch = "wasm32")]
+    for _ in 0..8 {
+        if !crate::web_git::answer() {
+            break;
+        }
+        changed |= apply_pending(s, tx);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        changed |= apply_pending(s, tx);
+    }
+    changed
+}
+
+/// Apply every event waiting on the channel.
+fn apply_pending(s: &mut AppState, tx: &mut Tx) -> bool {
     let mut events = Vec::new();
     if let Some(rx) = &s.bg_rx {
         while let Ok(event) = rx.try_recv() {
             events.push(event);
         }
     }
+    let mut changed = false;
     for event in events {
         changed |= apply_event(s, event, tx);
     }
@@ -336,11 +380,12 @@ pub fn apply_event(s: &mut AppState, ev: BgEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// Ask the worker for a periodic fetch once the configured interval has elapsed.
+/// Ask the worker for a periodic fetch once the configured interval has elapsed. The browser's
+/// demo repository has no remote to fetch from.
 fn auto_fetch(s: &mut AppState, t: f64) {
     let enabled = s.store.prefs.background_fetch_enabled;
     let interval = s.store.prefs.background_fetch_interval_secs;
-    if !enabled || interval == 0 || s.fixture_mode || s.bg_tx.is_none() {
+    if !enabled || interval == 0 || s.fixture_mode || s.bg_tx.is_none() || cfg!(target_arch = "wasm32") {
         return;
     }
     if t - s.last_auto_fetch_secs < interval as f64 {
@@ -543,6 +588,7 @@ fn request_commit_file_diff(s: &AppState, path: &str) {
 }
 
 /// The worker thread's main loop: one command at a time plus debounced watch events.
+#[cfg(not(target_arch = "wasm32"))]
 fn worker_loop(cmd_rx: Receiver<BgCommand>, event_tx: Sender<BgEvent>, waker: Waker) {
     let events = Events {
         tx: event_tx,
@@ -585,6 +631,7 @@ fn worker_loop(cmd_rx: Receiver<BgCommand>, event_tx: Sender<BgEvent>, waker: Wa
 }
 
 /// Execute one command, emitting the events it produces.
+#[cfg(not(target_arch = "wasm32"))]
 fn run_command(
     cmd: BgCommand,
     events: &Events,
@@ -1207,6 +1254,7 @@ fn run_command(
 }
 
 /// Read everything the Changes and History panes need for one repository snapshot.
+#[cfg(not(target_arch = "wasm32"))]
 fn refresh_event(repo_path: &Path, default_branch: &str) -> Result<BgEvent> {
     Ok(BgEvent::RepoRefreshed {
         repo_path: repo_path.to_path_buf(),
@@ -1222,6 +1270,7 @@ fn refresh_event(repo_path: &Path, default_branch: &str) -> Result<BgEvent> {
 }
 
 /// Apply the Repository Settings dialog: origin URL, `.gitignore` and repository identity.
+#[cfg(not(target_arch = "wasm32"))]
 fn save_repo_settings(
     repo_path: &Path,
     remote_url: &str,
@@ -1243,6 +1292,7 @@ fn save_repo_settings(
 }
 
 /// Stage conflicted files already resolved in an editor; `--continue` refuses unstaged work.
+#[cfg(not(target_arch = "wasm32"))]
 fn stage_resolved_conflicts(repo_path: &Path) -> Result<()> {
     let status = status::read_status(repo_path)?;
     for file in status
@@ -1261,6 +1311,7 @@ fn stage_resolved_conflicts(repo_path: &Path) -> Result<()> {
 
 /// Directory a worktree delete or move runs from: the main worktree when it targets the checkout
 /// we are in, since git cannot remove or move the directory its own process runs in.
+#[cfg(not(target_arch = "wasm32"))]
 fn worktree_command_path(repo_path: &Path, target: &Path) -> PathBuf {
     if repo_path != target {
         return repo_path.to_path_buf();
@@ -1273,6 +1324,7 @@ fn worktree_command_path(repo_path: &Path, target: &Path) -> PathBuf {
 }
 
 /// Send the outcome of a command that only reports success or failure.
+#[cfg(not(target_arch = "wasm32"))]
 fn report<T>(events: &Events, result: Result<T>, message: &str) {
     match result {
         Ok(_) => events.send(BgEvent::ActionSucceeded {
@@ -1284,6 +1336,7 @@ fn report<T>(events: &Events, result: Result<T>, message: &str) {
 }
 
 /// Map a core error to the failure event the UI understands.
+#[cfg(not(target_arch = "wasm32"))]
 fn failure(err: &GitError) -> BgEvent {
     BgEvent::ActionFailed {
         message: err.to_string(),
@@ -1292,6 +1345,7 @@ fn failure(err: &GitError) -> BgEvent {
 }
 
 /// Run a network operation, streaming its progress into the UI until it ends.
+#[cfg(not(target_arch = "wasm32"))]
 fn run_with_progress<T>(
     events: &Events,
     run: impl FnOnce(&mut dyn FnMut(GitProgress)) -> Result<T>,
@@ -1303,11 +1357,13 @@ fn run_with_progress<T>(
 }
 
 /// Events on the way to the UI thread; every send wakes a resting app.
+#[cfg(not(target_arch = "wasm32"))]
 struct Events {
     tx: Sender<BgEvent>,
     waker: Waker,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Events {
     fn send(&self, event: BgEvent) {
         if self.tx.send(event).is_ok() {
@@ -1317,6 +1373,7 @@ impl Events {
 }
 
 /// The repository currently being watched, with its debounce window.
+#[cfg(not(target_arch = "wasm32"))]
 struct WatchedRepo {
     path: PathBuf,
     /// Kept alive for as long as the repository is watched.
@@ -1325,6 +1382,7 @@ struct WatchedRepo {
     last_event: Instant,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl WatchedRepo {
     /// Start watching `path`, ignoring churn that cannot change what the UI shows.
     fn start(path: PathBuf, signals: Sender<()>) -> Option<Self> {
@@ -1372,6 +1430,7 @@ impl WatchedRepo {
 
 /// Paths that never change what the UI shows: build output, dependencies, loose objects and
 /// the index git rewrites on every status (which would otherwise refresh in a loop).
+#[cfg(not(target_arch = "wasm32"))]
 fn is_ignored_path(path: &Path) -> bool {
     let mut in_git_dir = false;
     for component in path.components() {

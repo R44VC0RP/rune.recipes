@@ -1216,6 +1216,7 @@ dependencies = [
  "rune-theme-opencode",
  "serde",
  "serde_json",
+ "similar",
  "tracing",
 ]
 

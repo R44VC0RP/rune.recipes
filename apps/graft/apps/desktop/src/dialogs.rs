@@ -4143,7 +4143,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
 
 /// Shortcut glyphs for this platform: Command on macOS, Ctrl+ on Windows and Linux.
 fn shortcut_keys(keys: &str) -> String {
-    if cfg!(target_os = "macos") {
+    if theme::mac_keys() {
         keys.to_string()
     } else {
         keys.replace('⌘', "Ctrl+")

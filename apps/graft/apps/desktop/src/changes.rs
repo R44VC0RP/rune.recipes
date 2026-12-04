@@ -77,7 +77,7 @@ pub fn no_changes_view(s: &AppState, t: &GitTheme) -> El {
     let mut suggestions: Vec<Suggestion> = Vec::new();
     let ahead = s.status.ahead_behind.ahead;
     let branch = s.current_branch_name().to_string();
-    let mac = cfg!(target_os = "macos");
+    let mac = theme::mac_keys();
     let file_manager = if mac {
         "Finder"
     } else if cfg!(target_os = "windows") {

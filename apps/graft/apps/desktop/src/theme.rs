@@ -18,13 +18,24 @@ use crate::icons;
 pub const TITLEBAR_HEIGHT: f32 = 28.0;
 pub const TOOLBAR_HEIGHT: f32 = 50.0;
 
+/// The browser build keeps the strip too, so the page shows the window as macOS draws it (and as
+/// its still, rendered on macOS, does), without the window's controls.
 #[inline]
 pub const fn titlebar_strip_height() -> f32 {
-    if cfg!(any(target_os = "macos", target_os = "windows")) {
+    if cfg!(any(target_os = "macos", target_os = "windows", target_arch = "wasm32")) {
         TITLEBAR_HEIGHT
     } else {
         0.0
     }
+}
+
+/// Whether shortcuts read as macOS writes them (⌘, ⇧): on a Mac, and in a browser on an Apple
+/// device.
+pub fn mac_keys() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::apple();
+    #[cfg(not(target_arch = "wasm32"))]
+    cfg!(target_os = "macos")
 }
 
 #[inline]

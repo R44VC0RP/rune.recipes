@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+pub use crate::github_links::{web_commit_url, web_compare_url, web_new_issue_url, web_repo_url};
 use crate::model::{
     AutocompleteItem, CheckRun, CheckStatus, GitAccount, GitError, PublishRepoOptions, PullRequest,
     RemoteRepoInfo, Result,
@@ -237,35 +238,6 @@ pub fn fetch_autocomplete_items(
         is_issue: false,
     }));
     Ok(items)
-}
-
-/// Build web URLs for GitHub Desktop actions (View on GitHub, Create PR, Compare, Commit, Issue).
-pub fn web_repo_url(owner: &str, repo: &str, enterprise_host: Option<&str>) -> String {
-    format!("{}/{owner}/{repo}", web_base(enterprise_host))
-}
-
-pub fn web_commit_url(owner: &str, repo: &str, sha: &str, enterprise_host: Option<&str>) -> String {
-    format!("{}/{owner}/{repo}/commit/{sha}", web_base(enterprise_host))
-}
-
-pub fn web_compare_url(
-    owner: &str,
-    repo: &str,
-    branch: &str,
-    base: Option<&str>,
-    enterprise_host: Option<&str>,
-) -> String {
-    let base_url = web_base(enterprise_host);
-    match base {
-        Some(base) if !base.is_empty() => {
-            format!("{base_url}/{owner}/{repo}/compare/{base}...{branch}")
-        }
-        _ => format!("{base_url}/{owner}/{repo}/compare/{branch}"),
-    }
-}
-
-pub fn web_new_issue_url(owner: &str, repo: &str, enterprise_host: Option<&str>) -> String {
-    format!("{}/{owner}/{repo}/issues/new", web_base(enterprise_host))
 }
 
 #[derive(Deserialize)]
@@ -524,14 +496,4 @@ fn rollup_status(checks: &[CheckRun]) -> Option<CheckStatus> {
             CheckStatus::Pending => 4,
             CheckStatus::Failure => 5,
         })
-}
-
-fn web_base(enterprise_host: Option<&str>) -> String {
-    match enterprise_host
-        .map(str::trim)
-        .filter(|host| !host.is_empty())
-    {
-        Some(host) => format!("https://{}", host.trim_end_matches('/')),
-        None => "https://github.com".to_string(),
-    }
 }
