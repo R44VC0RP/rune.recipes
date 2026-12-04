@@ -28,6 +28,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--identity", default="Developer ID Application: Ryan Vogel (9G68SMNHEU)")
     parser.add_argument("--unsigned", action="store_true", help="Development only")
+    parser.add_argument("--skip-engine-check", action="store_true",
+                        help="Package without running the engine (for external signing and verification)")
     parser.add_argument("--engine-only", action="store_true", help="Package the signed CLI/engine for Bluetooth verification")
     args = parser.parse_args()
     if sys.platform != "darwin":
@@ -112,8 +114,7 @@ def main():
     gui_sign_options = []
     if not args.engine_only:
         entitlements = resources / "gui-entitlements.plist"
-        with entitlements.open("wb") as f:
-            plistlib.dump({"com.apple.security.device.camera": True}, f)
+        shutil.copyfile(ROOT / "desktop/Glam.entitlements", entitlements)
         gui_sign_options = ["--entitlements", entitlements]
     # TCC requires the executable that reaches CoreBluetooth to have a usage
     # description. A bare standalone Python subprocess otherwise aborts, even
@@ -168,9 +169,10 @@ def main():
         run("codesign", "--force", "--sign", args.identity, "--options", "runtime", "--timestamp", *gui_sign_options, output)
         run("codesign", "--verify", "--deep", "--strict", output)
     # Verify relocation using the bundled runtime, without opening the UI or Bluetooth.
-    env = dict(os.environ, PYTHONPATH=str(backend), AMARAN_SDK_PATH=str(resources / "vendor/PyMeshSDK.so"))
-    run(macos / "amaran-engine", "-c",
-        "import sys;assert sys.dont_write_bytecode;import amaran_cli,bleak,cryptography,websockets;print('Bundled runtime imports OK; bundle writes disabled')", env=env)
+    if not args.skip_engine_check:
+        env = dict(os.environ, PYTHONPATH=str(backend), AMARAN_SDK_PATH=str(resources / "vendor/PyMeshSDK.so"))
+        run(macos / "amaran-engine", "-c",
+            "import sys;assert sys.dont_write_bytecode;import amaran_cli,bleak,cryptography,websockets;print('Bundled runtime imports OK; bundle writes disabled')", env=env)
     if not args.unsigned:
         run("codesign", "--verify", "--deep", "--strict", output)
     print(json.dumps({"bundle": str(output.resolve()), "signed": not args.unsigned,

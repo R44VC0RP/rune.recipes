@@ -14,7 +14,7 @@
 #   agent            Shared bundler: optional boolean LSUIElement for menu-bar apps.
 #   [macos.usage]    Shared bundler: optional prompt strings keyed by ^NS[A-Za-z]+UsageDescription$.
 #   bundle_id        Required Info.plist and code-signature identifier.
-#   entitlements     Optional plist applied to the app and its executable helpers.
+#   entitlements     Optional plist for the main app only; never inherited by nested code.
 #   requirement      Optional codesign requirement the finished app must satisfy.
 #   version_manifest Cargo package manifest; version.workspace=true inherits workspace.package.version.
 #                    For generated plists, the numeric version core supplies CFBundleVersion.
@@ -105,24 +105,24 @@ sign_code() {
     die "code signing failed: ${*: -1}"
 }
 
-sign_executable() {
-  if [[ -n $entitlements ]]; then
-    sign_code --entitlements "$entitlements" "$1"
-  else
-    sign_code "$1"
-  fi
-}
-
 # Never follow symlinks (notably Versions/Current). Sign Mach-Os, then their
-# enclosing code bundles, before sealing the containing app. Dylibs and
-# frameworks have no process entitlements of their own.
+# enclosing code bundles, including code in Resources. Relocatable objects,
+# archives and other build inputs are sealed as resources, not executable code.
 find "$app" -depth -mindepth 1 \( -type f -o -type d \) -print0 > "$work/contents"
 while IFS= read -r -d '' entry; do
   if [[ -f $entry ]]; then
+    [[ $entry != "$app/Contents/MacOS/$executable" ]] || continue
     kind=$(file -b "$entry")
     case "$kind" in
-      *Mach-O*executable*) sign_executable "$entry" ;;
-      *Mach-O*) sign_code "$entry" ;;
+      *Mach-O*executable*)
+        # Keep an explicitly signed helper's identity, not the linker's temporary
+        # ad-hoc identifier. For a new helper codesign uses its embedded Info.plist.
+        if prior=$(codesign -dv --verbose=2 "$entry" 2>&1) && [[ $prior != *linker-signed* ]]; then
+          sign_code --preserve-metadata=identifier "$entry"
+        else
+          sign_code "$entry"
+        fi ;;
+      *Mach-O*"dynamically linked shared library"*|*Mach-O*bundle*) sign_code "$entry" ;;
     esac
   elif [[ $entry == *.framework ]]; then
     if [[ -d $entry/Versions ]]; then
@@ -135,10 +135,14 @@ while IFS= read -r -d '' entry; do
     fi
   elif [[ -f $entry/Contents/Info.plist ]] &&
        plutil -extract CFBundleExecutable raw -o /dev/null "$entry/Contents/Info.plist" 2>/dev/null; then
-    sign_executable "$entry"
+    sign_code "$entry"
   fi
 done < "$work/contents"
-sign_executable "$app"
+if [[ -n $entitlements ]]; then
+  sign_code --entitlements "$entitlements" "$app"
+else
+  sign_code "$app"
+fi
 
 # Require Apple's Developer ID Application certificate extension and our team,
 # in addition to checking the signature and (for the app) the recipe identifier.

@@ -9,3 +9,7 @@ path = "apps/glam"
 [macos]
 bundle_id = "dev.vogel.glam"
 app = "Glam.app"
+bundle_command = "scripts/bundle-release.sh"
+bundle_dir = "target/bundle"
+version_manifest = "desktop/Cargo.toml"
+entitlements = "desktop/Glam.entitlements"
