@@ -129,6 +129,9 @@ fn nav_item(k: &Kit, tab: Tab, s: &App) -> El {
 }
 
 /// The one place the connection lives, including the demo: a dot, a word and the action.
+// rune-kit's legacy button sizes: the heights, padding and radii Glam was drawn with (ControlSize
+// pads wider and rounds more).
+#[allow(deprecated)]
 fn connection_footer(s: &App, k: &Kit) -> El {
     let connection = s.snapshot.as_ref().map(|snapshot| &snapshot.connection);
     let busy = connection.is_some_and(|c| c.is_busy()) || s.is_pending("connect");
@@ -239,6 +242,9 @@ fn main(s: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     )
 }
 
+// rune-kit's legacy button sizes: the heights, padding and radii Glam was drawn with (ControlSize
+// pads wider and rounds more).
+#[allow(deprecated)]
 fn header(s: &App, k: &Kit) -> El {
     let mut right = row().gap(10.0).center_y();
     if let Some(label) = s.pending_label() {

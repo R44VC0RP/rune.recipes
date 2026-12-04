@@ -366,6 +366,9 @@ fn online_color(k: &Kit, online: Option<bool>) -> rune::Color {
     }
 }
 
+// rune-kit's legacy button sizes: the heights, padding and radii Glam was drawn with (ControlSize
+// pads wider and rounds more).
+#[allow(deprecated)]
 fn lights_card(s: &App, k: &Kit) -> El {
     let live = s.is_live();
     let mut list = card_box(k).key("lights").w(280.0).grow(1.0).padding(6.0).gap(1.0).child(

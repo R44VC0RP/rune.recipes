@@ -10,6 +10,10 @@ publish.workspace = true
 name = "amaran-control-app"
 path = "src/main.rs"
 
+[features]
+# Headless `--snap`, `--tree` and `--script` in release builds (debug builds always have them).
+tooling = ["rune/tooling"]
+
 [dependencies]
 rune.workspace = true
 rune-kit.workspace = true

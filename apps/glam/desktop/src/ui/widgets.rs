@@ -3,6 +3,9 @@
 //! a sheen (text fields, select, switch) have flat stand-ins here.
 
 use rune::{Align, Color, Drag, El, Icon, Phase, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text, text_input};
+// rune-kit's legacy button sizes: the heights, padding and radii Glam was drawn with (ControlSize
+// pads wider and rounds more).
+#[allow(deprecated)]
 use rune_kit::{Button, ButtonSize, ButtonVariant, Kit};
 
 use crate::app::{App, Notice, Tone};
@@ -101,6 +104,7 @@ pub fn primary_tx(k: &Kit, label: impl Into<String>, enabled: bool, on_press: im
 }
 
 /// The everyday filled button: card fill, hairline, base ink.
+#[allow(deprecated)]
 pub fn secondary(k: &Kit, label: impl Into<String>, enabled: bool, on_press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label)
         .variant(ButtonVariant::Neutral)
@@ -111,6 +115,7 @@ pub fn secondary(k: &Kit, label: impl Into<String>, enabled: bool, on_press: imp
 }
 
 /// A text button for low-weight actions and navigation links.
+#[allow(deprecated)]
 pub fn ghost(k: &Kit, label: impl Into<String>, enabled: bool, on_press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label)
         .variant(ButtonVariant::Ghost)
@@ -120,6 +125,7 @@ pub fn ghost(k: &Kit, label: impl Into<String>, enabled: bool, on_press: impl Fn
         .build(k)
 }
 
+#[allow(deprecated)]
 pub fn danger(k: &Kit, label: impl Into<String>, enabled: bool, on_press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label)
         .variant(ButtonVariant::Danger)
@@ -129,6 +135,7 @@ pub fn danger(k: &Kit, label: impl Into<String>, enabled: bool, on_press: impl F
         .build(k)
 }
 
+#[allow(deprecated)]
 pub fn icon_button(k: &Kit, glyph: &'static Icon, label: &'static str, on_press: impl Fn(&mut App) + 'static) -> El {
     rune_kit::IconButton::new(glyph)
         .variant(rune_kit::IconButtonVariant::GhostMuted)
