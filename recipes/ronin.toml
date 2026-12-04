@@ -5,6 +5,7 @@ description = "A timeline editor for repeatable gimbal moves, an agent CLI, and 
 status = "preview"
 platforms = ["macos"]
 path = "apps/ronin"
+icon = "gimbal"
 
 [macos]
 bundle_id = "dev.vogel.ronin"
@@ -18,6 +19,7 @@ version_manifest = "apps/ronin-app/Cargo.toml"
 # the gimbal is simulated; Open and Save go through the browser's file picker and downloads.
 [web]
 crate = "web"
+note = "The Ronin-SC gimbal it drives is simulated."
 size = [1100, 720]
 still_light = "docs/still-light.png"
 still_dark = "docs/still-dark.png"

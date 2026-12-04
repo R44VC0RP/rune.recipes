@@ -100,7 +100,8 @@ cargo_ build --locked --bin site
 app="$site/target/debug/site"
 (
     cd "$next"
-    "$app" --scene card --size 1200x630 --scale 1 --theme light --at 1 --snap og.png
+    # At 2 s: his picture decodes on a worker, and at 1 s on a busy machine it can miss the card.
+    "$app" --scene card --size 1200x630 --scale 1 --theme light --at 2 --snap og.png
     for icon in favicon-32.png:32 apple-touch-icon.png:180 icon-192.png:192 icon-512.png:512; do
         "$app" --scene icon --size "${icon#*:}x${icon#*:}" --scale 1 --at 1 --snap "${icon%:*}"
     done

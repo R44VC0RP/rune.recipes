@@ -18,6 +18,36 @@ from pathlib import Path
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 # Text links open in a new tab, as the Rune app's mirror opens them.
 NEW_TAB = ' target="_blank" rel="noopener"'
+# A live app's page says what it simulates: its recipe's [web] note, or this.
+NOTE = "Anything it would need from your computer is simulated."
+# Each app's icon as the Rune app draws it (src/icons.rs: same grid, strokes and coordinates),
+# its moving parts classed for web/index.html's CSS, which moves them as the app does. Keep the
+# three in step. A recipe without an `icon` gets "app".
+DOT = 'fill="currentColor" stroke="none"'
+ICONS = {
+    "waveform": '<line class="b0" x1="4" y1="10" x2="4" y2="14"/><line class="b1" x1="8" y1="7" x2="8" y2="17"/>'
+    '<line class="b2" x1="12" y1="4" x2="12" y2="20"/><line class="b3" x1="16" y1="8" x2="16" y2="16"/>'
+    '<line class="b4" x1="20" y1="10.5" x2="20" y2="13.5"/>',
+    "record": '<path class="tl" d="M3 9.5V7a2 2 0 0 1 2-2h2.5"/><path class="tr" d="M16.5 5H19a2 2 0 0 1 2 2v2.5"/>'
+    '<path class="br" d="M21 14.5V17a2 2 0 0 1-2 2h-2.5"/><path class="bl" d="M7.5 19H5a2 2 0 0 1-2-2v-2.5"/>'
+    f'<circle class="dot" cx="12" cy="12" r="3" {DOT}/>',
+    "branch": f'<path d="M7 5v14"/><circle cx="7" cy="5" r="2" {DOT}/><circle cx="7" cy="19" r="2" {DOT}/>'
+    f'<g class="shoot"><path pathLength="1" d="M7 15C7 10.5 17 12 17 7"/><circle cx="17" cy="7" r="2" {DOT}/></g>',
+    "light": '<path d="M4 8 12 5.5v9L4 12z"/><path d="M8 13.25V21M5 21h6"/>'
+    '<path class="r0" d="M15 6.5 18.5 4"/><path class="r1" d="M15.5 10H20"/><path class="r2" d="M15 13.5 18.5 16"/>',
+    "gimbal": '<path d="M4 7.5V12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5M12 14v7"/>'
+    '<g class="cam"><rect x="6" y="3.5" width="12" height="8" rx="2"/><circle cx="12" cy="7.5" r="2"/></g>',
+    "app": '<g class="win"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8.5h18"/></g>',
+}
+
+
+def icon(name):
+    """An app's icon as inline SVG, 28 px across; its name beside it says what it is."""
+    name = name if name in ICONS else "app"
+    return (
+        f'<svg class="icon icon-{name}" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" '
+        f'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{ICONS[name]}</svg>'
+    )
 
 
 def plain(s):
@@ -41,34 +71,37 @@ def names(apps):
 
 
 def picture(shot, prefix="", lazy=True):
-    """The screenshot as <img>, in a <picture> with its dark version when it has one."""
+    """The screenshot as <img>, in a <picture> with its dark version when it has one. Not lazy: the
+    page's first, its largest paint, asked for first."""
     e = escape
-    load = ' loading="lazy" decoding="async"' if lazy else ""
+    load = ' loading="lazy" decoding="async"' if lazy else ' fetchpriority="high"'
     img = f'<img src="{e(prefix + shot["src"])}" width="{shot["width"]}" height="{shot["height"]}" alt="{e(shot["alt"])}"{load}>'
     if shot.get("dark"):
         return f'<picture><source srcset="{e(prefix + shot["dark"])}" media="(prefers-color-scheme: dark)">{img}</picture>'
     return img
 
 
-def app_html(app):
+def app_html(app, first=False):
     e = escape
     links = []
     if app["download"]:
         links.append(f'<a class="button" href="{e(app["download"])}" aria-label="Download {e(app["name"])}">Download</a>')
     if app["live"]:
-        links.append(f'<a href="{e(app["live"]["path"])}">Try it</a>')
+        links.append(f'<a href="{e(app["live"]["path"])}">Full window</a>')
     links.append(f'<a href="{e(app["source"])}"{NEW_TAB} aria-label="{e(app["name"])} source">Source</a>')
-    shot = ""
+    # Under the text, across both columns on a wide page. A live app's still is a link to its page;
+    # where the Rune page is up, boot.js runs the app over it.
+    media = ""
     if app["shot"] and app["live"]:
-        shot = f'\n<a class="shot" href="{e(app["live"]["path"])}">{picture(app["shot"])}</a>'
+        media = f'\n<a class="media shot" href="{e(app["live"]["path"])}">{picture(app["shot"], lazy=not first)}</a>'
     elif app["shot"]:
-        shot = "\n" + picture(app["shot"])
+        media = f'\n<div class="media">{picture(app["shot"], lazy=not first)}</div>'
     return f"""<article class="app" id="{e(app["slug"])}">
-<div><h2>{e(app["name"])}</h2>
-<p class="meta"><span>{e(", ".join(app["platforms"]))}</span> <span>{e(app["status"])}</span></p></div>
+<div><div class="name">{icon(app.get("icon"))}<h2>{e(app["name"])}</h2></div>
+<p class="meta">{e(", ".join(app["platforms"]))}</p></div>
 <div><p class="tagline">{e(app["tagline"])}</p>
 <p class="desc">{e(app["description"])}</p>
-<p class="links">{"".join(links)}</p>{shot}</div>
+<p class="links">{"".join(links)}</p></div>{media}
 </article>"""
 
 
@@ -107,6 +140,7 @@ def live_page(app, site, template, out):
         "image_width": str(shot["width"]),
         "image_height": str(shot["height"]),
         "alt": shot["alt"],
+        "note": app["live"].get("note") or NOTE,
         "author": site["author"]["name"],
         "handle": site["author"]["handle"],
         "picture": site["author"]["picture"],
@@ -114,7 +148,8 @@ def live_page(app, site, template, out):
     }
     page = template.replace("<!-- links -->", "".join(links)).replace("<!-- jsonld -->", jsonld(site))
     page = page.replace("<!-- still -->", picture(shot, "../", lazy=False))
-    page = page.replace("<!-- poster -->", f'<img src="../{e(shot["src"])}" alt="">')
+    # Under the app until it draws: the still for the visitor's appearance, as on the home page.
+    page = page.replace("<!-- poster -->", picture({**shot, "alt": ""}, "../", lazy=False))
     for key, value in fields.items():
         page = page.replace("{{" + key + "}}", escape(value))
     left = re.findall(r"\{\{\w+\}\}", page)
@@ -144,7 +179,7 @@ def main():
 <p class="intro">{linked(site["intro"])}</p>
 </header>
 <main>
-{chr(10).join(app_html(a) for a in apps)}
+{chr(10).join(app_html(a, first=i == 0) for i, a in enumerate(apps))}
 </main>
 <footer><p class="elsewhere">{"".join(f'<a href="{e(link)}"{NEW_TAB}>{e(label)}</a>' for label, link in elsewhere)}</p></footer>
 </div>"""
@@ -200,7 +235,7 @@ def main():
         extra = f" Download: {a['download']}" if a["download"] else ""
         if a["live"]:
             extra += f" Runs in a browser with WebGPU: {url}{a['live']['path']}"
-        llms.append(f"- [{a['name']}]({a['source']}): {a['tagline']} {a['description']} {', '.join(a['platforms'])}. {a['status']}.{extra}")
+        llms.append(f"- [{a['name']}]({a['source']}): {a['tagline']} {a['description']} {', '.join(a['platforms'])}.{extra}")
     llms += ["", "## Links", "", f"- [Rune]({site['rune']}): the framework", f"- [{repo.removeprefix('https://')}]({repo}): the repo", ""]
     (out / "llms.txt").write_text("\n".join(llms), encoding="utf-8")
     manifest = {

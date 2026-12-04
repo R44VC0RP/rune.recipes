@@ -45,8 +45,13 @@
 html{background:var(--bg);color:var(--text);font:400 15px/24px var(--rune-sans);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0}
 ::selection{background:var(--rune-selection)}
-/* A live app over its still (boot.js), above the Rune page's canvas and mirror. */
-.live-app{position:absolute;z-index:10;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:8px;background:transparent;outline:1px solid var(--line);outline-offset:-1px}
+/* Over the Rune page's canvas and mirror (boot.js): the HTML copy's pictures over its boxes, and a
+   live app over its still, shown once the app has drawn. */
+.rune-still,.rune-me{position:absolute;z-index:9;pointer-events:none}
+.rune-still img{display:block;width:100%;height:100%;border-radius:8px;outline:1px solid var(--line);outline-offset:-1px}
+.rune-me img{display:block;width:100%;height:100%;border-radius:7px}
+.live-app{position:absolute;z-index:10;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:8px;background:transparent;outline:1px solid var(--line);outline-offset:-1px;opacity:0}
+.live-app.ready{opacity:1}
 </style>
 <style data-rune-static>
 .page{box-sizing:border-box;max-width:988px;margin:0 auto;padding:0 20px}
@@ -59,20 +64,60 @@ body{margin:0}
 .top .intro,.tagline{font-size:18px;line-height:28px;max-width:640px}
 @media(max-width:559px){.tagline{font-size:16px;line-height:24px}}
 .top .intro{margin-top:12px;color:var(--text2)}
-.title{display:flex;align-items:center;gap:10px}
-.me{display:block;flex:none;width:28px;height:28px;border-radius:50%;background:var(--line)}
+.title,.name{display:flex;align-items:center;gap:10px}
+.me{display:block;flex:none;width:28px;height:28px;border-radius:7px;background:var(--line)}
 .by{margin-top:2px;font-size:14px;line-height:22px;color:var(--text2)}
 .elsewhere{display:flex;flex-wrap:wrap;column-gap:20px}
 .app{border-top:1px solid var(--line);padding:24px 0}
 .meta{margin-top:2px;font-size:14px;line-height:22px;color:var(--text2)}
 .app>div+div{margin-top:8px}
-.meta span+span::before{content:"· "}
 .desc{max-width:640px;margin-top:4px;color:var(--text2)}
 .links{display:flex;align-items:center;gap:20px;margin-top:12px;font-weight:500}
 .page .button{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:8px;background:var(--text);color:var(--bg);text-decoration:none}
 .page .button:hover{background:var(--button-hover)}
-.app img{display:block;width:100%;height:auto;margin-top:24px;border-radius:8px;background:var(--line);outline:1px solid var(--line);outline-offset:-1px}
-.page .shot{display:block}
+.app>.media{display:block;margin-top:24px}
+.media img{display:block;width:100%;height:auto;border-radius:8px;background:var(--line);outline:1px solid var(--line);outline-offset:-1px;transition:outline-color .15s}
+/* A live app's still opens its page. */
+.page .shot:hover img{outline-color:var(--underline)}
+/* The apps' icons (src/icons.rs, page.py ICONS), hot while their entry is hovered or holds keyboard
+   focus: the same poses the Rune app springs to. */
+.icon{display:block;flex:none;width:28px;height:28px;overflow:visible}
+.icon *{transform-box:view-box}
+.icon-waveform line{vector-effect:non-scaling-stroke;stroke-width:1.75px;transform-origin:0 12px}
+.icon .dot{transform-origin:12px 12px}
+.icon .cam{transform-origin:12px 7.5px}
+.icon .shoot path{stroke-dasharray:1}
+:is(.app:hover,.app:has(:focus-visible)) .b0{transform:scaleY(2.25)}
+:is(.app:hover,.app:has(:focus-visible)) .b1{transform:scaleY(.4)}
+:is(.app:hover,.app:has(:focus-visible)) .b2{transform:scaleY(.6875)}
+:is(.app:hover,.app:has(:focus-visible)) .b3{transform:scaleY(2)}
+:is(.app:hover,.app:has(:focus-visible)) .b4{transform:scaleY(2)}
+:is(.app:hover,.app:has(:focus-visible)) .tl{transform:translate(1.5px,1.5px)}
+:is(.app:hover,.app:has(:focus-visible)) .tr{transform:translate(-1.5px,1.5px)}
+:is(.app:hover,.app:has(:focus-visible)) .br{transform:translate(-1.5px,-1.5px)}
+:is(.app:hover,.app:has(:focus-visible)) .bl{transform:translate(1.5px,-1.5px)}
+:is(.app:hover,.app:has(:focus-visible)) .dot{transform:scale(1.2)}
+:is(.app:hover,.app:has(:focus-visible)) .r0{transform:translate(1.22px,-.87px)}
+:is(.app:hover,.app:has(:focus-visible)) .r1{transform:translate(1.5px,0)}
+:is(.app:hover,.app:has(:focus-visible)) .r2{transform:translate(1.22px,.87px)}
+:is(.app:hover,.app:has(:focus-visible)) .cam{transform:rotate(-12deg)}
+:is(.app:hover,.app:has(:focus-visible)) .win{transform:translateY(-1.5px)}
+@media(prefers-reduced-motion:no-preference){
+.icon *{transition:transform .3s cubic-bezier(.3,1.35,.5,1)}
+.icon .cam{transition-duration:.36s}
+:is(.app:hover,.app:has(:focus-visible)) .shoot path{animation:draw .36s cubic-bezier(.2,.7,.2,1)}
+:is(.app:hover,.app:has(:focus-visible)) .shoot circle{animation:land .36s}
+.page .button{transition:background-color .1s,transform .2s cubic-bezier(.3,1.35,.5,1)}
+.page .button:active{transform:scale(.97)}
+/* The page's entrance, once, settled within 0.35 s. boot.js starts the Rune app after it. */
+.top,.app{animation:enter .26s cubic-bezier(.2,.7,.2,1) backwards}
+.app:nth-of-type(1){animation-delay:30ms}
+.app:nth-of-type(2){animation-delay:60ms}
+.app:nth-of-type(n+3){animation-delay:90ms}
+}
+@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes land{0%,70%{opacity:0}}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}}
 .page footer{border-top:1px solid var(--line);padding:24px 0 40px;font-size:14px;line-height:22px}
 @media(min-width:560px){.page{padding:0 24px}}
 @media(min-width:768px){
@@ -80,8 +125,7 @@ body{margin:0}
 .top{padding:56px 0 40px}
 .app{padding:32px 0}
 .app>div+div{margin-top:0}
-.meta span{display:block}
-.meta span+span::before{content:none}
+.app>.media{grid-column:1/-1}
 .page footer{padding-bottom:56px}
 .top .intro{margin-top:0}
 .page footer .elsewhere{grid-column:2}

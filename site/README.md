@@ -37,7 +37,10 @@ screenshot comes from its entry's optional `screenshot` path. Without one, the b
 first local image in the app's README, then the first image in its `shots/`, `docs/images/` or
 `docs/` folder; an app with a `[web]` table shows its still instead (see below). Ryan's picture in
 the header, the live pages' bar and the link card is `assets/ryanvogel.jpg`: replace that one
-square image (at least 128 px) to change it, and the build writes the page's copy. An app gets a Download button when the release feed has a stable DMG for it
+square image (at least 128 px) to change it, and the build writes the page's copy. An entry's
+optional `icon` names the drawing beside the app's name: `waveform`, `record`, `branch`,
+`light` or `gimbal` (`src/icons.rs`, and the same SVG in `page.py`); without one an app gets a
+plain window, and an unknown name stops the build. An app gets a Download button when the release feed has a stable DMG for it
 (`release/publish.sh` writes the feed; the build reads it over the network, and `SITE_OFFLINE=1`
 skips that), or when its entry has an explicit `download` URL.
 
@@ -53,11 +56,26 @@ cd site/dist && ../target/debug/site
 ## Giving an app a live instance
 
 An app whose recipe has a `[web]` table runs live on the site. Its home-page entry shows a still
-of its window. *Try it* (or a click on the still) runs the app's own build in place of the still,
-in an iframe of `/<slug>/?embed` laid over the still's box. Below 768 pt *Try it* opens
-`/<slug>/` instead, which runs the app full window and is a plain page (still, text, links)
-without WebGPU or JavaScript. Only the app asked for loads, and *Close* removes it. Howl is the
-worked example: `apps/howl/src/{lib,web,web_audio}.rs`, `apps/howl/web/`, `recipes/howl.toml`.
+of its window, and from 768 pt wide the app itself runs there, with no click (`web/boot.js`):
+its own build in an iframe of `/<slug>/?embed` laid over the still's box.
+- **Start and release.** An app starts once its box is within 0.75 viewport heights of the
+  viewport and is released (iframe removed, still back) beyond 2; at most 3 run at once, the
+  nearest first.
+- **No flash.** The page's HTML copy of each still (and of the author's picture) stays laid over
+  the Rune page's boxes, so no box shows a placeholder while the Rune page's own copy decodes.
+  The iframe stays invisible until its app has drawn its first frame (`live.js` tells the page),
+  which is the still.
+- **Quiet start.** Nothing starts on its own beyond the app drawing: no focus is taken, no page
+  scroll, no sound until the visitor presses something.
+- **Wheel.** The wheel scrolls the page over a running app, as over a picture, until the visitor
+  presses in the app; then the app has it until the pointer leaves, Escape, or focus goes
+  elsewhere (Traps, below).
+- **No live app.** Below 768 pt, and where the browser asks for less data, the still stays; on a
+  phone it opens `/<slug>/`, which runs the app full window, and asking for less data a press
+  runs it in place. *Full window* links to `/<slug>/` everywhere.
+
+`/<slug>/` is a plain page (still, text, links) without WebGPU or JavaScript. Howl is the worked
+example: `apps/howl/src/{lib,web,web_audio}.rs`, `apps/howl/web/`, `recipes/howl.toml`.
 
 Touch only your app's folder and its recipe; `site/build.sh` picks it up from the recipe.
 
@@ -92,7 +110,10 @@ Touch only your app's folder and its recipe; `site/build.sh` picks it up from th
 5. **Make the web crate**, `apps/<slug>/web/`. Copy `apps/howl/web/Cargo.toml`:
    - `[lib] path = "../src/lib.rs"`, `crate-type = ["cdylib"]`.
    - The app's Rune rev with `default-features = false`, plus the app's other pure-Rust
-     dependencies.
+     dependencies. That rev must be Rune `1d042078a` or later, even if the native app stays on an
+     older one (Ronin's web crate does exactly this). Before it, at `bc05f817`, the web host
+     hands the app pointer positions without the view's zoom. The home page draws the app zoomed
+     to fit its still's box, so every click there lands off target, while full window looks fine.
    - Under wasm32 only: `js-sys`, `wasm-bindgen`, `wasm-bindgen-futures`, and `web-sys` with
      the features you use. The window-only dependencies go under `cfg(not(target_arch =
      "wasm32"))`.
@@ -123,12 +144,20 @@ Touch only your app's folder and its recipe; `site/build.sh` picks it up from th
    still = "docs/still.png"    # or still_light and still_dark
    still_alt = "Howl's window: ..."   # what the still shows
    still_command = "cargo run -- --scene web --size 1100x580 --scale 2 --snap docs/still.png"
+   note = "Its input is simulated: it opens on a take recorded ahead of time."   # what's simulated
    ```
+
+   `note` is one sentence for the app's page, after "This page runs <name> itself in browsers
+   with WebGPU." Without one the page says that anything it would need from your computer is
+   simulated.
 
 9. **Build and look.** Run `SITE_OFFLINE=1 site/build.sh` and serve `site/dist` on loopback.
    Then check:
-   - On the home page, *Try it* runs the app in place, and its controls work.
-   - Scrolling and resizing keep it over the still, and *Close* removes it.
+   - On the home page the app takes over from its still by itself with no flash, and its controls
+     work there, zoomed to the box (click a few small ones: they must land where you click), not
+     only full window.
+   - Scrolling and resizing keep it over the still, scrolling far away releases it, and coming
+     back starts it again.
    - `/<slug>/` runs full window, and phone width opens `/<slug>/`.
    - The console stays empty, and the page works with JavaScript off.
 
@@ -143,7 +172,13 @@ Traps:
 - Headless snaps decode images on a worker; pass `--at 2` so they land.
 - `AppHandle::update` closures must be `Send`; `std::time::Instant::now()` panics in wasm (use
   `rune::time::Instant`); there are no threads.
-- Browsers keep some chords: Cmd+N, Cmd+W and Cmd+T never reach the app. Over the live app the
-  wheel goes to the app, not the page.
+- Browsers keep some chords: Cmd+N, Cmd+W and Cmd+T never reach the app.
+- Rune takes every wheel over its canvas, whether anything scrolls or not, and doesn't tell the
+  page which ones it used. So in place on the home page (`live.js`), the wheel scrolls the page
+  until the visitor presses in the app. Then it goes to the app, and a wheel after which the app
+  draws no frame (nothing moved) hands the rest of that gesture back to the page. Full window,
+  the app has it always.
+- The first frame must be the still: an app whose `web` scene or demo changes needs its still
+  rendered again (`site/stills.sh <slug>`), or the page cross-fades from one to the other.
 - The Worker serves `/<slug>/` from `site/dist/<slug>/index.html` as static assets; nothing to
   change there.

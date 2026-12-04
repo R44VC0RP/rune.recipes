@@ -55,8 +55,8 @@ pub struct App {
     pub slug: String,
     pub tagline: String,
     pub description: String,
-    /// As shown: "Released", "Preview".
-    pub status: String,
+    /// The drawing beside its name (`icons::Icon::named`); `None` for the plain window.
+    pub icon: Option<String>,
     /// As shown: "macOS", "Windows".
     pub platforms: Vec<String>,
     /// The app's folder on GitHub.

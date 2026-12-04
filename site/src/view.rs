@@ -1,9 +1,11 @@
-//! The page: the site's name and its one sentence, then each app in the catalog (its name, platforms
-//! and status beside its tagline, description, links and screenshot), then the repo's link.
+//! The page: the site's name and its one sentence, then each app in the catalog (its icon, name
+//! and platforms beside its tagline, description and links, its screenshot under them), then
+//! where else he is.
 
 use rune::{Cursor, Cx, El, Link, LinkPaint, Span, SurfaceFit, Tx, col, el, rich, row, text};
 
 use crate::catalog::App;
+use crate::icons::{Icon, icon};
 use crate::tokens::*;
 use crate::{CATALOG, State};
 
@@ -15,7 +17,7 @@ pub fn page(s: &State, cx: &mut Cx<State>) -> El {
     let mut apps = col().key("apps").role("main").w_full();
     for (i, app) in CATALOG.apps.iter().enumerate() {
         let shot = s.shots.get(i).and_then(Option::as_ref).map(|(light, night)| if dark { night.as_ref().unwrap_or(light) } else { light });
-        apps = apps.child(hairline(&format!("{}-rule", app.slug), ink)).child(entry(i, app, shot, s.open == Some(i), bp, ink));
+        apps = apps.child(hairline(&format!("{}-rule", app.slug), ink)).child(entry(s, i, app, shot, bp, ink));
     }
     let frame = col().key("frame").w_full().max_w(CONTENT + 2.0 * gutter).px(gutter)
         .child(header(s, bp, ink))
@@ -42,9 +44,9 @@ fn hairline(key: &str, ink: Ink) -> El {
     el().key(key).w_full().h(1.0).fill(ink.line).a11y_hidden()
 }
 
-/// His picture, round, `side` points across; the name beside it says who it is.
+/// His picture, a soft square `side` points across; the name beside it says who it is.
 pub fn portrait(s: &State, key: &str, side: f32, ink: Ink) -> El {
-    let mut pic = el().key(key).size(side, side).radius(side / 2.0).fill(ink.line).a11y_hidden();
+    let mut pic = el().key(key).size(side, side).radius(side * PICTURE_RADIUS).fill(ink.line).a11y_hidden();
     if let Some(image) = &s.picture {
         pic = pic.pixels_fit(image.pixels(), SurfaceFit::Fill);
     }
@@ -74,65 +76,69 @@ fn header(s: &State, bp: Bp, ink: Ink) -> El {
     split("top", bp, label, body).role("banner").pt(top).pb(bottom)
 }
 
-fn entry(i: usize, app: &App, shot: Option<&rune::Image>, open: bool, bp: Bp, ink: Ink) -> El {
+/// An app: its icon, name and platforms beside its tagline, description and links, and its
+/// screenshot (or a live app's still) under them, across both columns from `Bp::WIDE` up so a
+/// big window stays legible. Hovering it, or focus inside it, plays its icon.
+fn entry(s: &State, i: usize, app: &App, shot: Option<&rune::Image>, bp: Bp, ink: Ink) -> El {
     let slug = &app.slug;
-    let platforms = app.platforms.join(", ");
     let name = text(app.name.as_str()).key(format!("{slug}-name")).role("heading").level(2).font(NAME).color(ink.text).selectable(true);
-    let meta = if bp.wide() {
-        col().key(format!("{slug}-meta"))
-            .child(text(platforms).key(format!("{slug}-platforms")).font(SMALL).color(ink.text2).wrap().selectable(true))
-            .child(text(app.status.as_str()).key(format!("{slug}-status")).font(SMALL).color(ink.text2).selectable(true))
-    } else {
-        col().key(format!("{slug}-meta"))
-            .child(text(format!("{platforms} · {}", app.status)).key(format!("{slug}-platforms")).font(SMALL).color(ink.text2).wrap().selectable(true))
-    };
-    let label = col().key(format!("{slug}-label")).child(name).child(meta.mt(2.0));
+    let mark = icon(Icon::named(app.icon.as_deref()), &format!("{slug}-icon"), ICON, ink.text, s.hot(i), s.plays[i]);
+    let title = row().key(format!("{slug}-title")).gap(10.0).center_y().child(mark).child(name);
+    let platforms = text(app.platforms.join(", ")).key(format!("{slug}-platforms")).font(SMALL).color(ink.text2).wrap().selectable(true);
+    let label = col().key(format!("{slug}-label")).child(title).child(platforms.mt(2.0));
 
     let mut links = row().key(format!("{slug}-links")).gap(20.0).center_y().mt(12.0);
     if let Some(url) = &app.download {
         links = links.child(
             row().key(format!("{slug}-download")).href(url.as_str()).label(format!("Download {}", app.name)).h(36.0).px(16.0).center_y()
-                .radius(RADIUS).fill(ink.text).hover(ink.button_hover)
+                .radius(RADIUS).fill(ink.text).hover(ink.button_hover).press_scale(0.97)
                 .child(text("Download").font(LINK).color(ink.bg)),
         );
     }
+    // A live app runs in its box by itself (boot.js); this is its own page.
     if let Some(live) = &app.live {
-        if open {
-            links = links.child(action(&format!("{slug}-close"), "Close", &format!("Close {}", app.name), ink, |s: &mut State, _: &str, _: &mut Tx| close(s)));
-            links = links.child(
-                rich("Full window", vec![Span::new(0, 11).underline(ink.underline)]).key(format!("{slug}-full")).href(live.path.as_str())
-                    .font(LINK).color(ink.text).cursor(Cursor::Pointer),
-            );
-        } else if bp.wide() {
-            links = links.child(action(&format!("{slug}-try"), "Try it", "Try it", ink, move |s: &mut State, _: &str, tx: &mut Tx| try_it(s, i, tx)));
-        } else {
-            // Too narrow to use it in place: its own page, as a plain link.
-            links = links.child(
-                rich("Try it", vec![Span::new(0, 6).underline(ink.underline)]).key(format!("{slug}-try")).href(live.path.as_str())
-                    .font(LINK).color(ink.text).cursor(Cursor::Pointer),
-            );
-        }
+        links = links.child(
+            rich("Full window", vec![Span::new(0, 11).underline(ink.underline)]).key(format!("{slug}-full")).href(live.path.as_str())
+                .font(LINK).color(ink.text).cursor(Cursor::Pointer),
+        );
     }
     links = links.child(link(&format!("{slug}-source"), "Source", &format!("{} source", app.name), &app.source, LINK, ink));
     let tagline = if bp == Bp::Phone { LEAD_PHONE } else { LEAD };
-    let mut body = col().key(format!("{slug}-body"))
+    let body = col().key(format!("{slug}-body"))
         .child(text(app.tagline.as_str()).key(format!("{slug}-tagline")).font(tagline).color(ink.text).wrap().selectable(true).max_w(MEASURE))
         .child(text(app.description.as_str()).key(format!("{slug}-description")).font(BODY).color(ink.text2).wrap().selectable(true).max_w(MEASURE).mt(4.0))
         .child(links);
+    let body = if bp.wide() { body } else { body.mt(8.0) };
+    let mut entry = col().key(slug.as_str()).w_full().child(split(&format!("{slug}-text"), bp, label, body));
     if let Some(info) = &app.shot {
+        let live = app.live.is_some();
+        let edge = if live && s.still == Some(i) { ink.underline } else { ink.line };
         let mut pic = el().key(format!("{slug}-shot")).role("image").label(info.alt.as_str()).w_full().aspect_ratio(info.width as f32 / info.height as f32)
             .radius(RADIUS).fill(ink.line).mt(24.0);
         if let Some(image) = shot {
             pic = pic.pixels_fit(image.pixels(), SurfaceFit::Fill);
         }
-        // A live app's still runs it, as Try it does.
-        if app.live.is_some() && !open {
-            pic = pic.cursor(Cursor::Pointer).on_press_tx(move |s: &mut State, tx: &mut Tx| try_it(s, i, tx));
+        // Under a live app until it draws, and in its place where it doesn't start by itself (a
+        // phone, reduced data): pressing it runs the app.
+        if live {
+            pic = pic.cursor(Cursor::Pointer).on_press_tx(move |s: &mut State, tx: &mut Tx| run_live(s, i, tx)).on_hover_change(move |s: &mut State, inside: bool, _: &mut Tx| {
+                s.still = if inside { Some(i) } else if s.still == Some(i) { None } else { s.still };
+            });
         }
-        body = body.child(pic.border(1.0, ink.line));
+        entry = entry.child(pic.border(1.0, edge));
     }
-    let (py, body) = if bp.wide() { (32.0, body) } else { (24.0, body.mt(8.0)) };
-    split(slug, bp, label, body).role("article").label(app.name.as_str()).py(py)
+    let py = if bp.wide() { 32.0 } else { 24.0 };
+    entry.role("article").label(app.name.as_str()).py(py).on_hover_change(move |s: &mut State, inside: bool, _: &mut Tx| {
+        let hover = if inside { Some(i) } else if s.hover == Some(i) { None } else { s.hover };
+        s.heat(hover, s.focus);
+    })
+}
+
+/// The entry a focused control belongs to: its key starts with the app's slug (`howl-full`), or
+/// it is the app's Source link (a link's id is its URL).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn entry_of(key: &str) -> Option<usize> {
+    CATALOG.apps.iter().position(|a| key == a.source || key.strip_prefix(a.slug.as_str()).is_some_and(|rest| rest.starts_with('-')))
 }
 
 /// Where else he is: X, YouTube, his site, and the repo on GitHub.
@@ -157,21 +163,12 @@ fn link(key: &str, label: &str, name: &str, url: &str, style: rune::TextStyle, i
         .on_link(open)
 }
 
-/// A link that does something on the page: drawn as `link`, its press `f`.
-fn action(key: &str, label: &str, name: &str, ink: Ink, f: impl Fn(&mut State, &str, &mut Tx) + 'static) -> El {
-    rich(label.to_owned(), vec![Span::new(0, label.len()).underline(ink.underline)])
-        .key(key).font(LINK).color(ink.text)
-        .link(Link::new(0..label.len(), key.to_owned()).role("button").label(name).hover(LinkPaint::new().underline(ink.text)))
-        .on_link(f)
-}
-
-/// Runs live app `i` in place of its still, or, on a page too narrow to use it there, opens its
-/// own page.
-fn try_it(s: &mut State, i: usize, tx: &mut Tx) {
+/// Runs live app `i` over its still now, or, on a page too narrow to use it there, opens its own
+/// page.
+fn run_live(s: &mut State, i: usize, tx: &mut Tx) {
     let app = &CATALOG.apps[i];
     let Some(live) = &app.live else { return };
     if s.width >= Bp::WIDE {
-        s.open = Some(i);
         crate::bridge::open(&live.path, &app.slug, &format!("{} running in the page", app.name));
         return;
     }
@@ -179,11 +176,6 @@ fn try_it(s: &mut State, i: usize, tx: &mut Tx) {
     let _ = tx.open_url_same_tab(&live.path);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = tx;
-}
-
-fn close(s: &mut State) {
-    s.open = None;
-    crate::bridge::close();
 }
 
 /// `s` with its `[label](url)` links, the links at full strength.

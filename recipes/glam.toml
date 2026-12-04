@@ -5,6 +5,7 @@ description = "Pair lights, set colour and effects, build groups, scenes and pre
 status = "preview"
 platforms = ["macos"]
 path = "apps/glam"
+icon = "light"
 
 [macos]
 bundle_id = "dev.vogel.glam"
@@ -19,6 +20,7 @@ entitlements = "desktop/Glam.entitlements"
 # --demo so no engine is ever started.
 [web]
 crate = "web"
+note = "Its lights are simulated: nothing is sent to a real light."
 size = [1320, 860]
 still_light = "docs/still-light.png"
 still_dark = "docs/still-dark.png"

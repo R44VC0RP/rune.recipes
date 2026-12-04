@@ -17,7 +17,11 @@ or docs/ folder. An app with none shows none.
 
 An app with a [web] table has a live instance (site/README.md, "Giving an app a live instance"):
 its still, or its light and dark stills, take the screenshot's place, and the catalog says where
-its web crate is and the size its window was made at.
+its web crate is, the size its window was made at, and its note (what the live instance
+simulates).
+
+An app's entry may name the icon drawn beside its name (`icon`, one of ICONS: site/src/icons.rs
+draws them); an app without one gets a plain window.
 """
 
 import json
@@ -55,6 +59,9 @@ PICTURE_SIZE = 128
 # person, for descriptions and link previews.
 INTRO = f"Apps I make with [Rune]({SITE['rune']}), a Rust UI framework with its own GPU renderer, all in [one repo]({SITE['repo']})."
 ABOUT = "Apps Ryan Vogel makes with Rune, a Rust UI framework with its own GPU renderer, all in one repo."
+
+# The drawings site/src/icons.rs (and page.py, as SVG) have, by name.
+ICONS = ("waveform", "record", "branch", "light", "gimbal")
 
 PLATFORMS = {"macos": "macOS", "ios": "iOS", "windows": "Windows", "linux": "Linux", "android": "Android", "web": "Web"}
 REQUIRED = ("name", "slug", "tagline", "description", "status", "platforms", "path")
@@ -157,7 +164,7 @@ def png_size(path):
 def live(entry, folder, root, shots):
     """The [web] table, checked: (live, shot) for the catalog, the stills copied into shots/."""
     web, slug = entry["web"], entry["slug"]
-    known = {"crate", "size", "still", "still_light", "still_dark", "still_alt", "still_command"}
+    known = {"crate", "size", "still", "still_light", "still_dark", "still_alt", "still_command", "note"}
     unknown = set(web) - known
     if unknown:
         fail(f"{slug}: [web] has unknown keys {', '.join(sorted(unknown))}")
@@ -167,6 +174,9 @@ def live(entry, folder, root, shots):
     size = web.get("size")
     if not (isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and v > 0 for v in size)):
         fail(f"{slug}: [web] size is the window's [width, height] in points")
+    note = web.get("note")
+    if note is not None and not (isinstance(note, str) and note.strip()):
+        fail(f"{slug}: [web] note is one sentence saying what the live instance simulates")
     pair = "still_light" in web or "still_dark" in web
     if pair == ("still" in web) or (pair and not ("still_light" in web and "still_dark" in web)):
         fail(f"{slug}: [web] has a still, or a still_light and a still_dark")
@@ -186,7 +196,8 @@ def live(entry, folder, root, shots):
     light = files.get("still") or files["still_light"]
     alt = web.get("still_alt") or f"{entry['name']}'s window"
     shot = {"src": light, "dark": files.get("still_dark"), "width": size[0] * 2, "height": size[1] * 2, "alt": alt}
-    return {"path": f"{slug}/", "crate": str(crate.relative_to(root)), "size": size}, shot
+    live = {"path": f"{slug}/", "crate": str(crate.relative_to(root)), "size": size, "note": note and note.strip()}
+    return live, shot
 
 
 def picture(source, out):
@@ -227,6 +238,9 @@ def main():
         folder = root / entry["path"]
         if not folder.is_dir():
             fail(f"{file.name}: path {entry['path']} isn't a folder")
+        icon = entry.get("icon")
+        if icon is not None and icon not in ICONS:
+            fail(f"{file.name}: icon {icon!r} isn't one of {', '.join(ICONS)} (site/src/icons.rs); without one the app gets a plain window")
         download = entry.get("download")
         if download is not None and not str(download).startswith("https://"):
             fail(f"{file.name}: download isn't an https URL")
@@ -239,7 +253,8 @@ def main():
             "slug": slug,
             "tagline": entry["tagline"],
             "description": entry["description"],
-            "status": entry["status"][:1].upper() + entry["status"][1:],
+            "icon": icon,
+            # Released apps come first; the status itself isn't shown.
             "released": entry["status"] == "released",
             "platforms": [PLATFORMS.get(p, p[:1].upper() + p[1:]) for p in entry["platforms"]],
             "source": f"{SITE['repo']}/tree/main/{entry['path'].strip('/')}",

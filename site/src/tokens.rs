@@ -47,6 +47,10 @@ pub const MEASURE: f32 = 640.0;
 pub const RADIUS: f32 = 8.0;
 /// The author's picture in the header: as tall as the name's line.
 pub const PORTRAIT: f32 = 28.0;
+/// The picture's corner radius, per point of its side: a soft square at every size.
+pub const PICTURE_RADIUS: f32 = 0.25;
+/// An app's icon beside its name, as big as the picture beside the site's.
+pub const ICON: f32 = 28.0;
 
 /// The page's widths: under 560 a phone's (smaller gutters), from 768 two columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

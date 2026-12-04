@@ -1,10 +1,12 @@
 //! What `build.sh` renders headless besides the page: the 1200×630 card link previews show
 //! (`--scene card`: his picture, the site's name and his byline over the sentence and the apps'
-//! names) and the icon (`--scene icon`, at each size it's taken).
+//! names) and the icon (`--scene icon`, at each size it's taken). `--scene icons` lays the apps'
+//! icons out at rest and hot, to judge their drawing at each `--scale`.
 
 use rune::{Cx, El, TextStyle, col, row, text};
 
-use crate::tokens::ink;
+use crate::icons::{self, Icon};
+use crate::tokens::{ICON, SMALL, ink};
 use crate::view::{byline, portrait};
 use crate::{CATALOG, State};
 
@@ -33,4 +35,23 @@ pub fn icon(cx: &mut Cx<State>) -> El {
     let side = cx.layout_size("art").map_or(512.0, |s| s[0]);
     col().key("art").w_full().child(row().key("icon").w_full().h(side).center().fill(ink.text)
         .child(text("r.").key("mark").font(TextStyle::new(side * 0.58, 500.0).lh(side * 0.7).tracking(-side * 0.02)).color(ink.bg)))
+}
+/// Every icon beside its name, at rest and then hot.
+pub fn icons(cx: &mut Cx<State>) -> El {
+    let ink = ink(cx.system_dark());
+    let names = ["waveform", "record", "branch", "light", "gimbal", "app"];
+    let mut sheet = col().key("art").w_full().fill(ink.bg).padding(24.0).gap(20.0);
+    for hot in [false, true] {
+        let mut line = row().key(format!("icons-{hot}")).gap(28.0);
+        for (which, name) in Icon::ALL.into_iter().zip(names) {
+            let key = format!("{name}-{hot}");
+            line = line.child(
+                col().key(format!("{key}-cell")).gap(6.0).items_center()
+                    .child(icons::icon(which, &key, ICON, ink.text, hot, 0))
+                    .child(text(name).key(format!("{key}-name")).font(SMALL).color(ink.text2)),
+            );
+        }
+        sheet = sheet.child(line);
+    }
+    sheet
 }

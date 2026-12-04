@@ -5,6 +5,7 @@ description = "Changes, history, branches, diffs and pull requests in a native G
 status = "preview"
 platforms = ["macos", "windows", "linux"]
 path = "apps/graft"
+icon = "branch"
 
 [macos]
 bundle_id = "dev.vogel.graft"
@@ -14,6 +15,7 @@ version_manifest = "apps/desktop/Cargo.toml"
 # A live instance on rune.recipes: site/README.md, "Giving an app a live instance".
 [web]
 crate = "web"
+note = "It works on an in-memory demo repository: push, pull, clone and sign-in only answer with a notice."
 size = [1280, 820]
 still_light = "docs/still-light.png"
 still_dark = "docs/still-dark.png"
