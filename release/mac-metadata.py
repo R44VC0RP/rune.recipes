@@ -34,25 +34,35 @@ def recipe(root, slug):
         print(value)
 
 
-def finish(dmg, destination, slug, name, version, bundle_id, commit, fingerprint, team, app_id, dmg_id):
-    dmg, destination = Path(dmg), Path(destination)
-    staged = dmg.parent
-    with dmg.open("rb") as f:
+def artifact(path, target):
+    with path.open("rb") as f:
         sha256 = hashlib.file_digest(f, "sha256").hexdigest()
+    return {"target": target, "file": path.name, "size": path.stat().st_size, "sha256": sha256}
+
+
+def finish(dmg, zip_path, destination, slug, name, version, bundle_id, commit, fingerprint, team, app_id, dmg_id):
+    dmg, zip_path, destination = Path(dmg), Path(zip_path), Path(destination)
+    staged = dmg.parent
+    installer = artifact(dmg, "macos-arm64-dmg")
+    files = [artifact(zip_path, "macos-arm64"), installer]
     manifest = {
         "slug": slug, "name": name, "version": version, "bundle_id": bundle_id,
         "git_commit": commit, "signing_certificate_sha1": fingerprint, "team_id": team,
-        "notarized": bool(app_id and dmg_id), "file": dmg.name, "size": dmg.stat().st_size,
-        "sha256": sha256,
+        "notarized": bool(app_id and dmg_id), "file": dmg.name, "size": installer["size"],
+        "sha256": installer["sha256"], "files": files,
     }
     if manifest["notarized"]:
         manifest["notarization_submission_ids"] = {"app": app_id, "dmg": dmg_id}
-    (staged / "SHA256SUMS").write_text(f"{sha256}  {dmg.name}\n", encoding="utf-8")
+    sums = "".join(f"{f['sha256']}  {f['file']}\n" for f in files)
+    (staged / "SHA256SUMS").write_text(sums, encoding="utf-8")
     (staged / "release.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     if not destination.exists():
         staged.rename(destination)
         return
-    if destination.is_symlink() or {p.name for p in destination.iterdir()} != {p.name for p in staged.iterdir()}:
+    # A release made before the update ZIP was added has only the DMG and metadata.
+    previous = {p.name for p in destination.iterdir()}
+    expected = {p.name for p in staged.iterdir()}
+    if destination.is_symlink() or previous not in (expected, expected - {zip_path.name}):
         sys.exit(f"mac.sh: refusing to replace unexpected release contents: {destination}")
     # Darwin RENAME_SWAP replaces the entire previous release atomically on rerun.
     # The old files move into the private staging directory for the EXIT trap.

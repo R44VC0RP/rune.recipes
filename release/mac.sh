@@ -1,6 +1,7 @@
 #!/bin/bash
 # Usage: [RELEASE_SKIP_NOTARIZE=1] release/mac.sh <slug>   (macOS, Python 3.11+)
-# recipes/<slug>.toml: name names the DMG; path is the app's repo-relative directory.
+# Produces the installer DMG and arm64 update ZIP in dist/release/<slug>/<version>/.
+# recipes/<slug>.toml: name names the artifacts; path is the app's repo-relative directory.
 # [macos] keys (paths are relative to the app's directory):
 #   bundle_command   Shell command to build the bundle. Its signature is replaced.
 #   bundle_dir       Directory in which that command leaves the .app.
@@ -79,6 +80,8 @@ plist="$app/Contents/Info.plist"
   die "$app_file CFBundleIdentifier does not match $bundle_id"
 [[ $(plutil -extract CFBundleShortVersionString raw -o - "$plist") == "$version" ]] ||
   die "$app_file CFBundleShortVersionString does not match $version"
+executable=$(plutil -extract CFBundleExecutable raw -o - "$plist") || die "$app_file has no executable"
+lipo -verify_arch arm64 "$app/Contents/MacOS/$executable" || die "$app_file executable is not arm64"
 
 sign_code() {
   codesign --force --sign "$identity" --timestamp --options runtime "$@" ||
@@ -150,6 +153,8 @@ if [[ $skip == 0 ]]; then
   spctl --assess --type execute --verbose=2 "$app" || die "Gatekeeper rejected $app_file"
 fi
 
+zip="$work/artifacts/$name-$version-macos-arm64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$app" "$zip" || die "failed to create ${zip##*/}"
 ln -s /Applications "$work/image/Applications"
 dmg="$work/artifacts/$name.dmg"
 hdiutil create -quiet -fs HFS+ -format UDZO -volname "$name" -srcfolder "$work/image" "$dmg" ||
@@ -163,10 +168,10 @@ if [[ $skip == 0 ]]; then
     die "Gatekeeper rejected $name.dmg"
 fi
 codesign --verify --strict -R="$requirement" "$dmg" || die "$name.dmg failed Developer ID/team verification"
-python3 "$metadata" finish "$dmg" "$parent/$version" "$slug" "$name" "$version" "$bundle_id" \
+python3 "$metadata" finish "$dmg" "$zip" "$parent/$version" "$slug" "$name" "$version" "$bundle_id" \
   "$commit" "$fingerprint" "$team" "$app_id" "$dmg_id"
 if [[ $skip == 1 ]]; then
-  printf 'Signed, NOT notarized (RELEASE_SKIP_NOTARIZE=1): %s\n' "$parent/$version/$name.dmg"
+  printf 'Signed, NOT notarized (RELEASE_SKIP_NOTARIZE=1): %s and %s\n' "$parent/$version/$name.dmg" "${zip##*/}"
 else
-  printf 'Signed, notarized and stapled: %s\n' "$parent/$version/$name.dmg"
+  printf 'Signed, notarized and stapled: %s and %s\n' "$parent/$version/$name.dmg" "${zip##*/}"
 fi
